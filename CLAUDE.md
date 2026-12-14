@@ -17,6 +17,7 @@ Português de Portugal em tudo: conversa, docs, ADRs, issues, commits.
 
 - `docs/adr/0000-resumo.md`: arquitetura, decisões do João, âmbito do MVP e riscos. **Começa por aqui.**
 - `docs/adr/0001` a `0008`: uma decisão de arquitetura por ficheiro (modelo em `docs/adr/README.md`). As notas "Atualização (decisão do João)" prevalecem sobre o texto original.
+- `docs/requisitos.md`: goals (G), cenários (SC), requisitos de sistema e de qualidade (QR), iterações e prioridades. As issues usam estes IDs no título (`[C1]`, `[INF-2]`…).
 - `docs/adr/perguntas-salvador.md`: só as perguntas essenciais para o Salvador.
 - Requisitos: `docs/Health Hub - Documento completo v2.pdf`. Só local: está no `.gitignore` porque tem dados pessoais.
 
@@ -25,7 +26,7 @@ Português de Portugal em tudo: conversa, docs, ADRs, issues, commits.
 - **Research = agente com modelo Fable**, sempre. Cada research termina num ADR (novo ou atualizado) com opções, trade-offs, decisão e fontes. Não fazer research inline.
 - **Decisões:** o agente propõe ("Proposta"), o João decide ("Aceite"). Registar a decisão no ADR e no `0000-resumo.md`.
 - **Perguntas muito específicas de configuração** vão para `perguntas-salvador.md`, curtas e só as essenciais. Mais tarde vão para uma issue com a label `pergunta-salvador`.
-- **Desenvolvimento seguido em issues do GitHub**, uma por requisito do documento (C1–C6, D1–D5, S1–S4, E1–E7, mais o setup). Não criar issues nem fazer commits sem o João pedir.
+- **Desenvolvimento seguido em issues do GitHub** (#1–#36), uma por requisito, com labels `prioridade:P0–P3` e `área:*`, uma milestone por iteração (0 a 4) e dependências na secção "Depende de". Trabalhar por iteração e por prioridade. Não criar issues nem fazer commits sem o João pedir.
 - **Mostrar resumos e decisões no terminal**, com recomendação, não só em ficheiros.
 - **Folha de horas:** atualizar `docs/horas-salvador.xlsx` no fim de cada sessão, uma linha por sessão, no formato da folha da LiveAura. As horas vêm do registo da sessão; as esperas por agentes não contam como pausa.
 
