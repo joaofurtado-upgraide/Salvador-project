@@ -44,6 +44,7 @@ Definidas por serviço, na interface do Railway. Usar referências (`${{Postgres
 | `MIGRATION_DATABASE_URL` | sim | não | Ligação do dono do esquema. Só a `api` (migrações no `preDeployCommand`). |
 | `APP_DB_PASSWORD` | só ao correr `db:app-role` | não | Palavra-passe do papel `hh_app`. Pode ficar só no serviço de onde se corre o comando, ou ser retirada depois. |
 | `MCP_API_KEY_SHA256` | sim | não | Hash da chave do conector (passo 5). Um segundo hash, separado por vírgula, serve para a rotação. |
+| `SHORTCUTS_TOKEN_SHA256` | sim | não | Hash do token dos Atalhos do iPhone (passo 5). Um segundo hash, separado por vírgula, serve para a rotação. Sem ele a `api` recusa arrancar em `staging`. |
 | `PUBLIC_HOSTNAMES` | sim | não | **O domínio Railway da `api`** (só o nome, sem `https://`), p. ex. o que aparece em Settings, Networking. Sem isto o servidor recusa arrancar em `staging`. |
 | `PORT` | o Railway define | n/a | Não definir à mão. |
 
@@ -59,6 +60,7 @@ Definidas por serviço, na interface do Railway. Usar referências (`${{Postgres
 
 1. `pnpm --filter @health-hub/server key:new` imprime a chave e o hash. A chave vai para o cofre do João e para o conector; **não fica em lado nenhum do repositório nem dos logs**.
 2. O hash vai para `MCP_API_KEY_SHA256` na `api`.
+3. O token dos Atalhos é outro: `pnpm --filter @health-hub/server key:new --kind shortcuts` imprime o token (`hh_sc_…`) e o hash. O hash vai para `SHORTCUTS_TOKEN_SHA256` na `api`; o token vai para o cofre e para o Atalho (ver `shortcuts/README.md`). A chave do conector não vale em `/v1` e o token dos Atalhos não vale em `/mcp`.
 
 ## 6. Dados gerados
 

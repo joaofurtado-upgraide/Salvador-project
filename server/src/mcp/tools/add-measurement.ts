@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   MEASUREMENT_TYPES,
+  measurementConfirmationPt,
   recordMeasurement,
   recordMeasurementAdvertisedInput,
   recordMeasurementInput,
@@ -13,9 +14,10 @@ export const addMeasurement = defineWriteTool({
   description:
     "Grava uma medição feita pelo utilizador (tensão arterial, peso, glicemia, temperatura corporal, frequência cardíaca). " +
     "Só chamar depois de ele confirmar o que vai ser gravado, com data e hora. " +
-    'Unidades: tensão em mmHg ("14/8" significa 140/80), peso em kg, glicemia em mg/dL, temperatura em °C, ' +
+    'Unidades: tensão em mmHg ou cmHg (se ele disser "14/8", enviar unit "cmHg" com 14 e 8: fica gravado 140/80 mmHg e o que foi dito), peso em kg, glicemia em mg/dL, temperatura em °C, ' +
     "frequência cardíaca em bpm. Se faltar measured_at (ISO 8601 com fuso), usa-se o momento atual. " +
-    "Recusa duplicados feitos há menos de 10 minutos.",
+    "Recusa duplicados feitos há menos de 10 minutos. " +
+    "Responde com confirmation_pt: ler essa frase ao utilizador.",
   phase: "demo",
   idempotentHint: false,
   inputSchema: recordMeasurementInput,
@@ -27,6 +29,8 @@ export const addMeasurement = defineWriteTool({
     measured_at: z.string(),
     note: z.string().nullable(),
     origin: z.enum(["voz", "atalho", "setup"]),
+    original: z.record(z.string(), z.unknown()).nullable(),
+    confirmation_pt: z.string(),
   }),
   handler: async (input, { db }) => {
     const m = await recordMeasurement(db, { channel: "mcp" }, { ...input, origin: "voz" });
@@ -37,6 +41,8 @@ export const addMeasurement = defineWriteTool({
       measured_at: new Date(m.measured_at).toISOString(),
       note: m.note,
       origin: m.origin,
+      original: m.original,
+      confirmation_pt: measurementConfirmationPt(m),
     };
   },
 });

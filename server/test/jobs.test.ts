@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { dueJobs, lisbonDay, runJobs } from "../src/jobs.js";
+import { lisbonDay } from "../src/domain/time.js";
+import { dueJobs, runJobs } from "../src/jobs.js";
 import { createMigratedDatabase, type TestDatabase } from "./helpers/db.js";
 import { openAppDb } from "./helpers/domain.js";
 
@@ -120,6 +121,32 @@ describe("runJobs", () => {
     const r = await runJobs(h.db, new Date("2026-01-21T13:00:00Z"));
     expect(r).toEqual([{ job: "midday_sync", result: "skipped" }]);
     expect(await linhas("midday_sync")).toHaveLength(2);
+  });
+
+  it("close_day corre a sério: grava no_answer do dia anterior e regista ok", async () => {
+    const sup = await h.db.query<{ id: string }>(
+      `insert into factos.supplement (name, started_on, origin) values ('Teste fecho', '2026-01-01', 'seed') returning id`,
+    );
+    const id = (sup.rows[0] as { id: string }).id;
+    await h.db.query(
+      `insert into factos.supplement_version (supplement_id, valid_from, dose, block)
+       values ($1, '2026-01-01', '1', 'manha')`,
+      [id],
+    );
+    const r = await runJobs(h.db, new Date("2026-01-15T05:00:00Z"));
+    expect(r).toEqual([{ job: "close_day", result: "ok" }]);
+    const l = await linhas("close_day");
+    expect(l[0]).toMatchObject({ status: "ok", error_code: null, day: "2026-01-15" });
+    const i = await h.db.query<{ status: string; day: string }>(
+      "select status, to_char(day, 'YYYY-MM-DD') as day from factos.intake where supplement_id = $1",
+      [id],
+    );
+    expect(i.rows).toEqual([{ status: "no_answer", day: "2026-01-14" }]);
+    // idempotente: com um ok no dia, não repete
+    expect(await runJobs(h.db, new Date("2026-01-15T05:10:00Z"))).toEqual([
+      { job: "close_day", result: "already_done" },
+    ]);
+    expect(await linhas("close_day")).toHaveLength(1);
   });
 
   it("grava auditoria com o canal job", async () => {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DomainError } from "../../src/domain/errors.js";
-import { recordMeasurement } from "../../src/domain/measurements.js";
+import { measurementConfirmationPt, recordMeasurement } from "../../src/domain/measurements.js";
 import { createMigratedDatabase, type TestDatabase } from "../helpers/db.js";
 import { AGORA, ctx, openAppDb } from "../helpers/domain.js";
 
@@ -143,6 +143,148 @@ describe("recordMeasurement", () => {
       values: { bpm: 61 },
       measured_at: "2026-10-01T08:02:00Z",
     });
+  });
+
+  it("cmHg: '14/8, pulso 58' grava 140/80 mmHg e guarda o original", async () => {
+    const m = await recordMeasurement(h.db, ctx, {
+      type: "blood_pressure",
+      values: { unit: "cmHg", systolic_mmhg: 14, diastolic_mmhg: 8, pulse_bpm: 58 },
+      measured_at: "2026-12-14T09:12:00Z",
+    });
+    expect(m.values).toEqual({ systolic_mmhg: 140, diastolic_mmhg: 80, pulse_bpm: 58 });
+    expect(m.original).toEqual({ unit: "cmHg", systolic: 14, diastolic: 8 });
+    const linha = await h.db.query<{ original: unknown }>(
+      "select original from factos.measurement where id = $1",
+      [m.id],
+    );
+    expect(linha.rows[0]?.original).toEqual({ unit: "cmHg", systolic: 14, diastolic: 8 });
+  });
+
+  it("cmHg com decimais converte sem ruído de vírgula flutuante", async () => {
+    const m = await recordMeasurement(h.db, ctx, {
+      type: "blood_pressure",
+      values: { unit: "cmHg", systolic_mmhg: 12.3, diastolic_mmhg: 7.7 },
+      measured_at: "2026-12-14T09:13:00Z",
+    });
+    expect(m.values).toEqual({ systolic_mmhg: 123, diastolic_mmhg: 77 });
+  });
+
+  it("cmHg '14/18' é recusado depois da conversão, com mensagem clara", async () => {
+    const e = await recordMeasurement(h.db, ctx, {
+      type: "blood_pressure",
+      values: { unit: "cmHg", systolic_mmhg: 14, diastolic_mmhg: 18 },
+    }).then(
+      () => null,
+      (x: unknown) => x,
+    );
+    expect(e).toBeInstanceOf(DomainError);
+    expect((e as DomainError).code).toBe("VALIDATION");
+    expect((e as DomainError).message).toContain(
+      "A diastólica não pode ser maior do que a sistólica.",
+    );
+  });
+
+  it("os intervalos aplicam-se aos valores convertidos", async () => {
+    const maus: unknown[] = [
+      { type: "blood_pressure", values: { unit: "cmHg", systolic_mmhg: 140, diastolic_mmhg: 80 } },
+      { type: "blood_pressure", values: { unit: "cmHg", systolic_mmhg: 5.9, diastolic_mmhg: 4 } },
+      { type: "blood_pressure", values: { unit: "cmHg", systolic_mmhg: 26.1, diastolic_mmhg: 8 } },
+      { type: "blood_pressure", values: { unit: "mmHg", systolic_mmhg: 14, diastolic_mmhg: 8 } },
+      { type: "blood_pressure", values: { unit: "kPa", systolic_mmhg: 140, diastolic_mmhg: 80 } },
+    ];
+    for (const m of maus) await rejeita(recordMeasurement(h.db, ctx, m), "VALIDATION");
+  });
+
+  it("mmHg direto (com ou sem unit) não tem original", async () => {
+    const a = await recordMeasurement(h.db, ctx, {
+      type: "blood_pressure",
+      values: { systolic_mmhg: 131, diastolic_mmhg: 81 },
+      measured_at: "2026-12-14T08:00:00Z",
+    });
+    const b = await recordMeasurement(h.db, ctx, {
+      type: "blood_pressure",
+      values: { unit: "mmHg", systolic_mmhg: 132, diastolic_mmhg: 82 },
+      measured_at: "2026-12-14T08:20:00Z",
+    });
+    expect(a.original).toBeNull();
+    expect(b.original).toBeNull();
+    expect(b.values).toEqual({ systolic_mmhg: 132, diastolic_mmhg: 82 });
+    const w = await recordMeasurement(h.db, ctx, { type: "weight", values: { kg: 79.5 } });
+    expect(w.original).toBeNull();
+  });
+
+  it("a deteção de duplicados usa os valores convertidos", async () => {
+    const t = "2026-11-20T08:00:00Z";
+    await recordMeasurement(h.db, ctx, {
+      type: "blood_pressure",
+      values: { unit: "cmHg", systolic_mmhg: 13, diastolic_mmhg: 9 },
+      measured_at: t,
+    });
+    await rejeita(
+      recordMeasurement(h.db, ctx, {
+        type: "blood_pressure",
+        values: { systolic_mmhg: 130, diastolic_mmhg: 90 },
+        measured_at: t,
+      }),
+      "DUPLICATE",
+    );
+  });
+
+  it("measurementConfirmationPt: frase pronta a ler, hora de Lisboa", () => {
+    expect(
+      measurementConfirmationPt({
+        type: "blood_pressure",
+        values: { systolic_mmhg: 140, diastolic_mmhg: 80, pulse_bpm: 58 },
+        measured_at: new Date("2026-12-14T09:12:00Z"),
+        origin: "voz",
+      }),
+    ).toBe("Tensão 140/80 mmHg, pulso 58, registada a 14/12/2026 às 09:12 (origem: voz).");
+    expect(
+      measurementConfirmationPt({
+        type: "blood_pressure",
+        values: { systolic_mmhg: 120, diastolic_mmhg: 70 },
+        measured_at: new Date("2026-07-01T08:05:00Z"),
+        origin: "atalho",
+      }),
+    ).toBe("Tensão 120/70 mmHg, registada a 01/07/2026 às 09:05 (origem: atalho).");
+    expect(
+      measurementConfirmationPt({
+        type: "weight",
+        values: { kg: 80.5 },
+        measured_at: new Date("2026-12-14T09:12:00Z"),
+        origin: "voz",
+      }),
+    ).toBe("Peso 80.5 kg, registado a 14/12/2026 às 09:12 (origem: voz).");
+    expect(
+      measurementConfirmationPt({
+        type: "body_temperature",
+        values: { celsius: 36.6 },
+        measured_at: new Date("2026-12-14T09:12:00Z"),
+        origin: "voz",
+      }),
+    ).toBe("Temperatura corporal 36.6 °C, registada a 14/12/2026 às 09:12 (origem: voz).");
+  });
+
+  it("audita só nomes de campos, incluindo original quando há conversão", async () => {
+    await recordMeasurement(h.db, ctx, {
+      type: "blood_pressure",
+      values: { unit: "cmHg", systolic_mmhg: 15, diastolic_mmhg: 9 },
+      measured_at: "2026-12-14T07:00:00Z",
+    });
+    const conv = await h.db.query<{ fields: string[] }>(
+      "select fields from sistema.audit_log where action = 'record_measurement' and result = 'ok' order by id desc limit 1",
+    );
+    expect(conv.rows[0]?.fields).toContain("original");
+    expect(JSON.stringify(conv.rows[0])).not.toMatch(/150|cmHg/);
+    await recordMeasurement(h.db, ctx, {
+      type: "blood_pressure",
+      values: { systolic_mmhg: 151, diastolic_mmhg: 91 },
+      measured_at: "2026-12-14T07:30:00Z",
+    });
+    const semConv = await h.db.query<{ fields: string[] }>(
+      "select fields from sistema.audit_log where action = 'record_measurement' and result = 'ok' order by id desc limit 1",
+    );
+    expect(semConv.rows[0]?.fields).not.toContain("original");
   });
 
   it("audita ok e rejected, sem valores", async () => {

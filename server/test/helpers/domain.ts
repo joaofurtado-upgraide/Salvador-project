@@ -9,7 +9,7 @@ export const ctx: Ctx = { channel: "mcp", now: AGORA };
 
 /** Db da aplicação (hh_app), para exercitar as permissões reais. */
 export function openAppDb(appUrl: string): { db: Db; pool: pg.Pool } {
-  const pool = createPool(appUrl);
+  const pool = createPool(appUrl, 4);
   return { db: createDb(pool), pool };
 }
 
@@ -39,5 +39,7 @@ export const TABELAS_FACTOS = [
 ];
 
 export async function contagensFactos(db: Db): Promise<number[]> {
-  return Promise.all(TABELAS_FACTOS.map((t) => contar(db, t)));
+  const r: number[] = [];
+  for (const t of TABELAS_FACTOS) r.push(await contar(db, t));
+  return r;
 }

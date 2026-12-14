@@ -24,7 +24,9 @@ export default async function setup(project: GlobalSetupProject): Promise<() => 
   let container: StartedPostgreSqlContainer | undefined;
   let adminUrl = process.env["TEST_DATABASE_URL"];
   if (!adminUrl) {
-    container = await new PostgreSqlContainer("pgvector/pgvector:pg17").start();
+    container = await new PostgreSqlContainer("pgvector/pgvector:pg17")
+      .withCommand(["postgres", "-c", "max_connections=300"])
+      .start();
     adminUrl = container.getConnectionUri();
   }
 

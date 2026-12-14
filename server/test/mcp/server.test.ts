@@ -44,7 +44,16 @@ async function ferramentas(): Promise<Ferramenta[]> {
 }
 
 /** QR2: lista explícita das ferramentas de escrita. */
-const WRITE_TOOLS = ["add_measurement"];
+const WRITE_TOOLS = [
+  "add_measurement",
+  "add_supplement",
+  "update_supplement",
+  "stop_supplement",
+  "set_block_time",
+  "log_intake",
+  "add_note",
+  "update_profile",
+];
 
 describe("initialize", () => {
   it("devolve as instructions em português", async () => {
@@ -94,6 +103,30 @@ describe("tools/list", () => {
   it("todas as ferramentas têm esquema de entrada com type object na raiz", async () => {
     for (const f of await ferramentas()) {
       expect((f.inputSchema as { type?: string }).type, f.name).toBe("object");
+    }
+  });
+
+  it("as ferramentas de leitura da C1 existem e cada campo de entrada tem descrição", async () => {
+    const t = await ferramentas();
+    for (const nome of [
+      "get_metrics",
+      "get_daily_insight",
+      "get_measurements",
+      "get_labs",
+      "get_supplements",
+      "get_supplement_changes",
+      "get_intakes",
+      "get_profile",
+      "get_status",
+    ]) {
+      const f = t.find((x) => x.name === nome);
+      expect(f, nome).toBeDefined();
+      expect(f?.annotations?.readOnlyHint).toBe(true);
+      const props = (f?.inputSchema as { properties: Record<string, { description?: string }> })
+        .properties;
+      for (const [campo, def] of Object.entries(props)) {
+        expect(def.description, `${nome}.${campo}`).toBeTruthy();
+      }
     }
   });
 
@@ -179,6 +212,36 @@ describe("tools/call", () => {
     expect(audit.rows[0]).toMatchObject({ channel: "mcp" });
   });
 
+  it("add_measurement: '14/8, pulso 58' em cmHg grava 140/80 e devolve a frase de confirmação", async () => {
+    const r = await rpc(app, key, "tools/call", {
+      name: "add_measurement",
+      arguments: {
+        type: "blood_pressure",
+        values: { unit: "cmHg", systolic_mmhg: 14, diastolic_mmhg: 8, pulse_bpm: 58 },
+        measured_at: "2026-12-14T09:12:00+00:00",
+      },
+    });
+    expect(r.body.result.isError).toBeFalsy();
+    const sc = r.body.result.structuredContent;
+    expect(sc.values).toEqual({ systolic_mmhg: 140, diastolic_mmhg: 80, pulse_bpm: 58 });
+    expect(sc.original).toEqual({ unit: "cmHg", systolic: 14, diastolic: 8 });
+    expect(sc.confirmation_pt).toBe(
+      "Tensão 140/80 mmHg, pulso 58, registada a 14/12/2026 às 09:12 (origem: voz).",
+    );
+  });
+
+  it("add_measurement: '14/18' em cmHg devolve isError com a razão em português", async () => {
+    const r = await rpc(app, key, "tools/call", {
+      name: "add_measurement",
+      arguments: {
+        type: "blood_pressure",
+        values: { unit: "cmHg", systolic_mmhg: 14, diastolic_mmhg: 18 },
+      },
+    });
+    expect(r.body.result.isError).toBe(true);
+    expect(r.body.result.content[0].text).toContain("A diastólica não pode ser maior");
+  });
+
   it("valores inválidos devolvem isError em português e não gravam", async () => {
     const antes = await h.db.query(`select count(*)::int as n from factos.measurement`);
     const r = await rpc(app, key, "tools/call", {
@@ -206,5 +269,72 @@ describe("tools/call", () => {
     const b = await rpc(app, key, "tools/call", args);
     expect(b.body.result.isError).toBe(true);
     expect(b.body.result.content[0].text).toMatch(/Já existe uma medição igual/);
+  });
+});
+
+describe("suplementos por voz (tools/call)", () => {
+  const chamar = (name: string, args: Record<string, unknown>) =>
+    rpc(app, key, "tools/call", { name, arguments: args });
+
+  it("add -> update -> stop: grava com origem voz, resumos em português e auditoria sem valores", async () => {
+    const a = await chamar("add_supplement", {
+      name: "Magnésio (bisglicinato)",
+      dose: "300 mg",
+      block: "noite",
+      started_on: "2026-01-01",
+    });
+    expect(a.body.result.isError).toBeFalsy();
+    const id = a.body.result.structuredContent.id as string;
+
+    const u = await chamar("update_supplement", {
+      id,
+      block: "almoco",
+      effective_from: "2030-01-01",
+    });
+    expect(u.body.result.isError).toBeFalsy();
+    expect(u.body.result.structuredContent).toMatchObject({
+      changed: true,
+      summary_pt: "Magnésio: noite → almoço, a partir de 01/01/2030",
+      version: { block: "almoco", valid_from: "2030-01-01" },
+    });
+    const origens = await h.db.query<{ origin: string }>(
+      "select distinct origin from factos.supplement_change where supplement_id = $1",
+      [id],
+    );
+    expect(origens.rows).toEqual([{ origin: "voz" }]);
+
+    const s = await chamar("stop_supplement", { id, stopped_on: "2030-02-01" });
+    expect(s.body.result.structuredContent).toMatchObject({
+      stopped_on: "2030-02-01",
+      already_stopped: false,
+    });
+    const audit = await h.db.query(
+      "select fields from sistema.audit_log where entity = 'supplement' and entity_id = $1",
+      [id],
+    );
+    expect(audit.rowCount).toBe(3);
+    expect(JSON.stringify(audit.rows)).not.toContain("300");
+  });
+
+  it("devolve erro em português para suplemento inexistente e nome duplicado", async () => {
+    const r = await chamar("update_supplement", {
+      id: "00000000-0000-4000-8000-000000000000",
+      dose: "1 g",
+    });
+    expect(r.body.result.isError).toBe(true);
+    expect(r.body.result.content[0].text).toMatch(/suplemento/);
+    await chamar("add_supplement", { name: "Cálcio mcp", dose: "1", block: "manha" });
+    const d = await chamar("add_supplement", { name: "calcio MCP", dose: "1", block: "manha" });
+    expect(d.body.result.isError).toBe(true);
+  });
+
+  it("set_block_time muda a hora do bloco", async () => {
+    const r = await chamar("set_block_time", { block: "manha", time: "08:30" });
+    expect(r.body.result.structuredContent).toMatchObject({ block: "manha", time: "08:30" });
+  });
+
+  it("as instructions pedem a frase de confirmação antes de alterar suplementos", async () => {
+    const r = await rpc(app, key, "initialize", INIT_PARAMS);
+    expect(r.body.result.instructions).toContain("a partir de <data>");
   });
 });

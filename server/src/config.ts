@@ -13,6 +13,9 @@ const esquema = z.object({
   // Um ou dois hashes SHA-256 (hex) da chave do conector, separados por vírgula (rotação).
   // Opcional aqui; o arranque do serviço api exige-a.
   MCP_API_KEY_SHA256: z.string().min(1).optional(),
+  // Um ou dois hashes SHA-256 (hex) do token dos Atalhos do iPhone (/v1), separados por vírgula.
+  // Opcional aqui; obrigatório em staging e production (verificado no arranque do serviço api).
+  SHORTCUTS_TOKEN_SHA256: z.string().min(1).optional(),
   // Nomes de anfitrião públicos aceites em /mcp (proteção contra DNS rebinding), separados por vírgula.
   PUBLIC_HOSTNAMES: z.string().optional(),
 });

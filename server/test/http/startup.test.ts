@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { loadConfig } from "../../src/config.js";
 import { allowedHostnames } from "../../src/http/app.js";
 import { assertServiceConfig } from "../../src/http/startup.js";
-import { novaChave } from "../helpers/mcp.js";
+import { novaChave, novoTokenAtalhos } from "../helpers/mcp.js";
 
 const { sha256 } = novaChave();
-const cfg = (env: Record<string, string>) => loadConfig({ MCP_API_KEY_SHA256: sha256, ...env });
+const atalhos = novoTokenAtalhos().sha256;
+const cfg = (env: Record<string, string>) =>
+  loadConfig({ MCP_API_KEY_SHA256: sha256, SHORTCUTS_TOKEN_SHA256: atalhos, ...env });
 
 describe("assertServiceConfig", () => {
   it("em development/test aceita sem PUBLIC_HOSTNAMES", () => {
@@ -33,6 +35,32 @@ describe("assertServiceConfig", () => {
     ).toThrow(/MCP_API_KEY_SHA256/);
     expect(() =>
       assertServiceConfig(loadConfig({ ...base, MCP_API_KEY_SHA256: `${sha256}, ${sha256}` })),
+    ).not.toThrow();
+  });
+
+  it("SHORTCUTS_TOKEN_SHA256: obrigatório em staging/production, opcional mas válido noutros", () => {
+    const sem = { MCP_API_KEY_SHA256: sha256 };
+    for (const NODE_ENV of ["staging", "production"]) {
+      expect(() =>
+        assertServiceConfig(loadConfig({ ...sem, NODE_ENV, PUBLIC_HOSTNAMES: "hub.exemplo.pt" })),
+      ).toThrow(/SHORTCUTS_TOKEN_SHA256/);
+    }
+    expect(() =>
+      assertServiceConfig(loadConfig({ ...sem, NODE_ENV: "development" })),
+    ).not.toThrow();
+    expect(() =>
+      assertServiceConfig(
+        loadConfig({ ...sem, NODE_ENV: "development", SHORTCUTS_TOKEN_SHA256: `${atalhos},abc` }),
+      ),
+    ).toThrow(/SHORTCUTS_TOKEN_SHA256/);
+    expect(() =>
+      assertServiceConfig(
+        loadConfig({
+          ...sem,
+          NODE_ENV: "development",
+          SHORTCUTS_TOKEN_SHA256: `${atalhos}, ${atalhos}`,
+        }),
+      ),
     ).not.toThrow();
   });
 

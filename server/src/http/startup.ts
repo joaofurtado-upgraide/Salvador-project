@@ -15,6 +15,17 @@ export function assertServiceConfig(config: Config): void {
       "A variável MCP_API_KEY_SHA256 tem uma entrada que não é um SHA-256 em hex (64 caracteres).",
     );
   }
+  const exigeAtalhos = config.NODE_ENV === "staging" || config.NODE_ENV === "production";
+  if (exigeAtalhos && parseKeyHashes(config.SHORTCUTS_TOKEN_SHA256).length === 0) {
+    throw new OperatorError(
+      "Falta a variável de ambiente SHORTCUTS_TOKEN_SHA256 (um ou dois hashes SHA-256 em hex, separados por vírgula; obrigatória em staging e production).",
+    );
+  }
+  if (hasMalformedKeyHash(config.SHORTCUTS_TOKEN_SHA256)) {
+    throw new OperatorError(
+      "A variável SHORTCUTS_TOKEN_SHA256 tem uma entrada que não é um SHA-256 em hex (64 caracteres).",
+    );
+  }
   const exigeAnfitrioes = config.NODE_ENV === "staging" || config.NODE_ENV === "production";
   if (exigeAnfitrioes && allowedHostnames(config).length === 0) {
     throw new OperatorError(

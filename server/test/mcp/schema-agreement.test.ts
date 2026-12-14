@@ -23,6 +23,39 @@ const bp = { systolic_mmhg: 140, diastolic_mmhg: 90 };
 const casos: Array<[string, unknown]> = [
   ["tensão", { type: "blood_pressure", values: bp }],
   ["tensão com pulso", { type: "blood_pressure", values: { ...bp, pulse_bpm: 70 } }],
+  ["tensão mmHg explícito", { type: "blood_pressure", values: { ...bp, unit: "mmHg" } }],
+  [
+    "tensão cmHg 14/8",
+    { type: "blood_pressure", values: { unit: "cmHg", systolic_mmhg: 14, diastolic_mmhg: 8 } },
+  ],
+  [
+    "tensão cmHg com pulso",
+    {
+      type: "blood_pressure",
+      values: { unit: "cmHg", systolic_mmhg: 14, diastolic_mmhg: 8, pulse_bpm: 58 },
+    },
+  ],
+  [
+    "cmHg limites",
+    { type: "blood_pressure", values: { unit: "cmHg", systolic_mmhg: 26, diastolic_mmhg: 3 } },
+  ],
+  [
+    "cmHg 14/18 (diastólica fora do intervalo)",
+    { type: "blood_pressure", values: { unit: "cmHg", systolic_mmhg: 14, diastolic_mmhg: 18 } },
+  ],
+  [
+    "cmHg com valores em mmHg",
+    { type: "blood_pressure", values: { unit: "cmHg", systolic_mmhg: 140, diastolic_mmhg: 80 } },
+  ],
+  [
+    "mmHg explícito com valores em cmHg",
+    { type: "blood_pressure", values: { unit: "mmHg", systolic_mmhg: 14, diastolic_mmhg: 8 } },
+  ],
+  [
+    "cmHg abaixo do mínimo",
+    { type: "blood_pressure", values: { unit: "cmHg", systolic_mmhg: 5.9, diastolic_mmhg: 4 } },
+  ],
+  ["unidade desconhecida", { type: "blood_pressure", values: { ...bp, unit: "kPa" } }],
   ["peso", { type: "weight", values: { kg: 80 } }],
   ["glicemia", { type: "glucose", values: { mg_dl: 100 } }],
   ["temperatura", { type: "body_temperature", values: { celsius: 36 } }],
@@ -60,6 +93,28 @@ describe("esquema anunciado vs caso de uso", () => {
       expect(anunc, nome).toBe(useCase);
     });
   }
+
+  it("sistólica igual ou menor do que a diastólica: só o caso de uso recusa (limite conhecido)", () => {
+    const igual = { type: "blood_pressure", values: { systolic_mmhg: 90, diastolic_mmhg: 90 } };
+    expect(recordMeasurementInput.safeParse(igual).success).toBe(false);
+  });
+
+  it("todos os campos anunciados têm descrição em português", () => {
+    const vistos: string[] = [];
+    const visita = (n: unknown, caminho: string) => {
+      if (Array.isArray(n)) return n.forEach((x, i) => visita(x, `${caminho}[${i}]`));
+      if (n === null || typeof n !== "object") return;
+      const o = n as Record<string, unknown>;
+      const props = o["properties"] as Record<string, Record<string, unknown>> | undefined;
+      for (const [k, v] of Object.entries(props ?? {})) {
+        vistos.push(`${caminho}.${k}`);
+        expect(typeof v["description"], `${caminho}.${k}`).toBe("string");
+      }
+      for (const [k, v] of Object.entries(o)) visita(v, `${caminho}.${k}`);
+    };
+    visita(jsonSchema, "$");
+    expect(vistos.length).toBeGreaterThan(10);
+  });
 
   it("tipo e values trocados: só o caso de uso recusa (limite conhecido do esquema anunciado)", () => {
     const trocado = { type: "weight", values: { bpm: 60 } };

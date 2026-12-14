@@ -1,39 +1,19 @@
 // Entrada do serviço jobs: o Railway corre-o de 15 em 15 minutos (UTC) e ele decide, pela hora
-// de Europe/Lisbon, que tarefas correm. Nesta iteração as tarefas só se registam como 'skipped'.
+// de Europe/Lisbon, que tarefas correm. `close_day` já corre a sério; as outras ainda só se
+// registam como 'skipped'.
 import { pathToFileURL } from "node:url";
 import { loadConfig } from "./config.js";
 import { createDb, type Db } from "./db/db.js";
 import { closePool, getPool } from "./db/pool.js";
+import { closeDayIntakes } from "./domain/intakes.js";
 import { hasOkJobRun, recordJobRun } from "./domain/jobs.js";
+import { addDays, lisbonDay, lisbonParts } from "./domain/time.js";
 import { errorCode, log } from "./log.js";
 
 const TIMEOUT_GLOBAL_MS = 10 * 60 * 1000;
 const JANELA_MIN = 15;
 
 export type JobName = "backup" | "close_day" | "morning_window" | "midday_sync";
-
-const fmt = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/Lisbon",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-function partesLisboa(now: Date): { day: string; minutos: number } {
-  const p = Object.fromEntries(fmt.formatToParts(now).map((x) => [x.type, x.value]));
-  return {
-    day: `${p["year"]}-${p["month"]}-${p["day"]}`,
-    minutos: Number(p["hour"]) * 60 + Number(p["minute"]),
-  };
-}
-
-/** Data de hoje em Europe/Lisbon (YYYY-MM-DD). */
-export function lisbonDay(now: Date): string {
-  return partesLisboa(now).day;
-}
 
 const hm = (h: number, m: number): number => h * 60 + m;
 
@@ -42,7 +22,7 @@ const hm = (h: number, m: number): number => h * 60 + m;
  * contém o instante com a hora de cada tarefa, para tolerar o atraso do cron do Railway.
  */
 export function dueJobs(now: Date): JobName[] {
-  const { minutos } = partesLisboa(now);
+  const { minutos } = lisbonParts(now);
   const janela = Math.floor(minutos / JANELA_MIN) * JANELA_MIN;
   const devidas: JobName[] = [];
   if (janela === hm(3, 45)) devidas.push("backup");
@@ -54,7 +34,7 @@ export function dueJobs(now: Date): JobName[] {
 
 export interface JobOutcome {
   job: JobName;
-  result: "skipped" | "already_done";
+  result: "ok" | "skipped" | "already_done";
 }
 
 /** Corre as tarefas devidas. Idempotente por (tarefa, dia): com um 'ok' no dia, não repete. */
@@ -68,6 +48,29 @@ export async function runJobs(db: Db, now: Date = new Date()): Promise<JobOutcom
       continue;
     }
     const inicio = Date.now();
+    if (job === "close_day") {
+      // "Sem resposta": o que ficou por responder ontem passa a no_answer.
+      const ctx = { channel: "job", now } as const;
+      const registar = (status: "ok" | "error", error_code?: string) =>
+        recordJobRun(db, ctx, {
+          job,
+          day,
+          status,
+          started_at: new Date(inicio).toISOString(),
+          duration_ms: Date.now() - inicio,
+          ...(error_code ? { error_code } : {}),
+        });
+      try {
+        await closeDayIntakes(db, ctx, addDays(day, -1));
+      } catch (erro) {
+        await registar("error", errorCode(erro));
+        throw erro;
+      }
+      await registar("ok");
+      log.info("job.finished", { job, result: "ok" });
+      resultados.push({ job, result: "ok" });
+      continue;
+    }
     // Ainda não há lógica por trás das tarefas: fica registado que foram saltadas. Repetir linhas
     // 'skipped' em cada janela é intencional: só um 'ok' encerra o dia, até lá volta a tentar.
     await recordJobRun(

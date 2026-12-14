@@ -14,6 +14,12 @@ export type ToolPhase = "demo" | "v1";
 
 export interface ToolDeps {
   db: Db;
+  /** Relógio injetável (testes); por omissão, o instante atual. "Hoje" calcula-se em Lisboa. */
+  now?: () => Date;
+}
+
+export function toolNow(deps: ToolDeps): Date {
+  return deps.now ? deps.now() : new Date();
 }
 
 interface ToolDefBase<I extends z.ZodType, O extends z.ZodType> {

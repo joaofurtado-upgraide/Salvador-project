@@ -6,6 +6,12 @@ export function novaChave(): { key: string; sha256: string } {
   return { key, sha256: createHash("sha256").update(key).digest("hex") };
 }
 
+/** Token dos Atalhos (hh_sc_…) e o hash a configurar em SHORTCUTS_TOKEN_SHA256. */
+export function novoTokenAtalhos(): { token: string; sha256: string } {
+  const token = `hh_sc_${randomBytes(32).toString("base64url")}`;
+  return { token, sha256: createHash("sha256").update(token).digest("hex") };
+}
+
 export interface RpcResposta {
   status: number;
   headers: Headers;

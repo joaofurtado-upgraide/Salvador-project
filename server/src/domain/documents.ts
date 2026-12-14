@@ -199,6 +199,10 @@ export interface LabMarkerRow {
   document_id: string;
   filename: string | null;
   doc_date: string | null;
+  lab: string | null;
+  origin: string;
+  /** Calculado no SQL: abaixo de ref_low, acima de ref_high, ou null (dentro ou sem referência). */
+  out_of_range: "low" | "high" | null;
 }
 
 /** Leitura: só marcadores confirmados e não substituídos, com documento e data. */
@@ -212,7 +216,11 @@ export async function listLabMarkers(db: Db | Queryable, input: unknown): Promis
     `select m.id, m.marker, m.value, m.value_text, m.unit_original, m.value_converted,
             m.unit_converted, m.ref_low, m.ref_high, m.ref_text,
             to_char(m.collected_on, 'YYYY-MM-DD') as collected_on, m.confirmed_at,
-            m.document_id, d.filename, to_char(s.doc_date, 'YYYY-MM-DD') as doc_date
+            m.document_id, d.filename, to_char(s.doc_date, 'YYYY-MM-DD') as doc_date,
+            s.lab, m.origin,
+            case when m.value is not null and m.ref_low is not null and m.value < m.ref_low then 'low'
+                 when m.value is not null and m.ref_high is not null and m.value > m.ref_high then 'high'
+            end as out_of_range
        from factos.lab_marker m
        join factos.document_status s on s.document_id = m.document_id and s.status = 'confirmed'
        join arquivo.document d on d.id = m.document_id
@@ -220,7 +228,7 @@ export async function listLabMarkers(db: Db | Queryable, input: unknown): Promis
         and ($1::text is null or m.marker = $1)
         and ($2::date is null or m.collected_on >= $2)
         and ($3::date is null or m.collected_on <= $3)
-      order by m.collected_on, m.marker`,
+      order by m.collected_on, m.marker, m.confirmed_at, m.id`,
     [marker ?? null, from ?? null, to ?? null],
   );
   return r.rows;

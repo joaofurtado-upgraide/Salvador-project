@@ -1,4 +1,4 @@
-// App Hono: POST /mcp (sem estado, chave fixa), /health e 404 nas rotas OAuth.
+// App Hono: POST /mcp (sem estado, chave fixa), REST /v1 para os Atalhos, /health e 404 nas rotas OAuth.
 import { hostHeaderValidation } from "@modelcontextprotocol/hono";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { getConnInfo } from "@hono/node-server/conninfo";
@@ -8,13 +8,26 @@ import type { Db } from "../db/db.js";
 import { errorCode, log } from "../log.js";
 import { createMcpServer } from "../mcp/server.js";
 import { TOOLS } from "../mcp/tools/index.js";
-import { createFailureLimiter, verifyMcpCredential, type FailureLimiter } from "./auth.js";
+import {
+  createFailureLimiter,
+  createTokenRateLimiter,
+  verifyMcpCredential,
+  type FailureLimiter,
+  type TokenRateLimiter,
+} from "./auth.js";
+import { createV1 } from "./v1.js";
 
 export interface AppDeps {
   config: Config;
   db: Db;
   /** Limitador de falhas de autenticação; por omissão, em memória. Injetável nos testes. */
   limiter?: FailureLimiter;
+  /** Limitador de falhas de autenticação de /v1 (por IP); por omissão, em memória. */
+  v1Limiter?: FailureLimiter;
+  /** Limite de pedidos por token dos Atalhos (120 por hora); por omissão, em memória. */
+  tokenLimiter?: TokenRateLimiter;
+  /** Relógio injetável nas ferramentas (testes). */
+  now?: () => Date;
 }
 
 const HEALTH_TIMEOUT_MS = 2_000;
@@ -84,11 +97,25 @@ export function createApp(deps: AppDeps): Hono {
   const { config, db } = deps;
   const limiter = deps.limiter ?? createFailureLimiter();
   const app = new Hono();
+  app.route(
+    "/v1",
+    createV1({
+      config,
+      db,
+      failures: deps.v1Limiter ?? createFailureLimiter(),
+      tokens: deps.tokenLimiter ?? createTokenRateLimiter(),
+      clientIp,
+      now: deps.now,
+    }),
+  );
 
-  const mcp = createMcpHandler(() => createMcpServer({ db }), {
-    logger: {},
-    onerror: (e) => log.warn("mcp.error", { error_code: e.name }),
-  });
+  const mcp = createMcpHandler(
+    () => createMcpServer({ db, ...(deps.now ? { now: deps.now } : {}) }),
+    {
+      logger: {},
+      onerror: (e) => log.warn("mcp.error", { error_code: e.name }),
+    },
+  );
 
   const hosts = allowedHostnames(config);
   if (hosts.length > 0) app.use("/mcp", hostHeaderValidation(hosts));

@@ -17,8 +17,8 @@ export const poolTypes = {
 };
 
 /** Cria um pool com o parser de `numeric`. Usado pela aplicação e pelos testes. */
-export function createPool(connectionString: string): pg.Pool {
-  return new pg.Pool({ connectionString, types: poolTypes });
+export function createPool(connectionString: string, max?: number): pg.Pool {
+  return new pg.Pool({ connectionString, types: poolTypes, ...(max ? { max } : {}) });
 }
 
 /** Devolve o pool da aplicação (papel hh_app). Falha com mensagem clara se faltar DATABASE_URL. */

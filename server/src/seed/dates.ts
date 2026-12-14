@@ -1,14 +1,10 @@
 // Aritmética de datas "YYYY-MM-DD" em UTC. Puro: sem relógio nem fuso do sistema.
 
+import { addDays, dayToMs as paraMs, diffDays } from "../domain/time.js";
+
+export { addDays, diffDays };
+
 const MS_DIA = 86_400_000;
-
-function paraMs(dia: string): number {
-  return Date.parse(`${dia}T00:00:00Z`);
-}
-
-export function addDays(dia: string, n: number): string {
-  return new Date(paraMs(dia) + n * MS_DIA).toISOString().slice(0, 10);
-}
 
 /** 0 = domingo ... 6 = sábado. */
 export function dayOfWeek(dia: string): number {
@@ -44,8 +40,4 @@ export function isoUtc(ms: number): string {
 /** ISO com o desvio local, como a Oura (por exemplo 2026-12-14T07:00:00+00:00). */
 export function isoLocal(ms: number, offsetMin: number): string {
   return `${new Date(ms + offsetMin * 60_000).toISOString().slice(0, 19)}${offsetText(offsetMin)}`;
-}
-
-export function diffDays(a: string, b: string): number {
-  return Math.round((paraMs(a) - paraMs(b)) / MS_DIA);
 }

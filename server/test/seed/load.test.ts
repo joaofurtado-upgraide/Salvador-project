@@ -41,7 +41,9 @@ afterAll(async () => {
 const data = generate({ seed: "teste-carga", anchorDate: "2026-12-14" });
 
 async function contagens(): Promise<number[]> {
-  return Promise.all(TABELAS.map((t) => contar(h.db, t)));
+  const r: number[] = [];
+  for (const t of TABELAS) r.push(await contar(h.db, t));
+  return r;
 }
 
 describe("carregamento do seed", () => {

@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createFailureLimiter, verifyMcpCredential } from "../../src/http/auth.js";
+import {
+  createFailureLimiter,
+  createTokenRateLimiter,
+  parseKeyHashes,
+  verifyBearerToken,
+  verifyMcpCredential,
+} from "../../src/http/auth.js";
 import { novaChave } from "../helpers/mcp.js";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -50,5 +56,49 @@ describe("createFailureLimiter", () => {
     expect(l.isBlocked("5.6.7.8")).toBe(false);
     agora += 60_001;
     expect(l.isBlocked("1.2.3.4")).toBe(false);
+  });
+});
+
+describe("verifyBearerToken (função única)", () => {
+  const { key, sha256 } = novaChave();
+  it("recebe a lista de hashes; vale para qualquer tipo de chave", () => {
+    const hashes = parseKeyHashes(sha256);
+    expect(verifyBearerToken(`Bearer ${key}`, hashes)).toBe(true);
+    expect(verifyBearerToken("Bearer outra", hashes)).toBe(false);
+    expect(verifyBearerToken(`Bearer ${key}`, [])).toBe(false);
+    expect(verifyBearerToken(undefined, hashes)).toBe(false);
+  });
+});
+
+describe("createTokenRateLimiter", () => {
+  it("120 pedidos por hora por token por omissão; o 121.º é recusado", () => {
+    const t = 0;
+    const l = createTokenRateLimiter({ now: () => t });
+    for (let i = 0; i < 120; i++) expect(l.consume("a").allowed).toBe(true);
+    const r = l.consume("a");
+    expect(r.allowed).toBe(false);
+    expect(r.retryAfterSec).toBeGreaterThan(0);
+    expect(l.consume("b").allowed).toBe(true);
+  });
+
+  it("janela deslizante: liberta à medida que os pedidos antigos saem", () => {
+    let t = 0;
+    const l = createTokenRateLimiter({ max: 2, windowMs: 1000, now: () => t });
+    expect(l.consume("a").allowed).toBe(true);
+    t = 600;
+    expect(l.consume("a").allowed).toBe(true);
+    expect(l.consume("a").allowed).toBe(false);
+    t = 1001;
+    expect(l.consume("a").allowed).toBe(true);
+    expect(l.consume("a").allowed).toBe(false);
+  });
+
+  it("pedidos recusados não prolongam o bloqueio", () => {
+    let t = 0;
+    const l = createTokenRateLimiter({ max: 1, windowMs: 1000, now: () => t });
+    l.consume("a");
+    for (t = 100; t < 900; t += 100) expect(l.consume("a").allowed).toBe(false);
+    t = 1001;
+    expect(l.consume("a").allowed).toBe(true);
   });
 });

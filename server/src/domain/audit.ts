@@ -1,6 +1,7 @@
 // Auditoria sem valores: só a ação, a entidade, o id e os NOMES dos campos gravados.
 
 import { z } from "zod";
+import "./zod-locale.js";
 import { log } from "../log.js";
 import type { Db, Queryable } from "../db/db.js";
 import { DomainError } from "./errors.js";
