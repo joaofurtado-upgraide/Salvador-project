@@ -1,0 +1,265 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotações, esquemas) 1`] = `
+[
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Grava uma medição feita pelo utilizador (tensão arterial, peso, glicemia, temperatura corporal, frequência cardíaca). Só chamar depois de ele confirmar o que vai ser gravado, com data e hora. Unidades: tensão em mmHg ("14/8" significa 140/80), peso em kg, glicemia em mg/dL, temperatura em °C, frequência cardíaca em bpm. Se faltar measured_at (ISO 8601 com fuso), usa-se o momento atual. Recusa duplicados feitos há menos de 10 minutos.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "measured_at": {
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+          "type": "string",
+        },
+        "note": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string",
+        },
+        "type": {
+          "enum": [
+            "blood_pressure",
+            "weight",
+            "glucose",
+            "body_temperature",
+            "heart_rate",
+          ],
+          "type": "string",
+        },
+        "values": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "diastolic_mmhg": {
+                  "maximum": 160,
+                  "minimum": 30,
+                  "type": "number",
+                },
+                "pulse_bpm": {
+                  "maximum": 250,
+                  "minimum": 25,
+                  "type": "number",
+                },
+                "systolic_mmhg": {
+                  "maximum": 260,
+                  "minimum": 60,
+                  "type": "number",
+                },
+              },
+              "required": [
+                "systolic_mmhg",
+                "diastolic_mmhg",
+              ],
+              "type": "object",
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kg": {
+                  "maximum": 400,
+                  "minimum": 20,
+                  "type": "number",
+                },
+              },
+              "required": [
+                "kg",
+              ],
+              "type": "object",
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "mg_dl": {
+                  "maximum": 600,
+                  "minimum": 20,
+                  "type": "number",
+                },
+              },
+              "required": [
+                "mg_dl",
+              ],
+              "type": "object",
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "celsius": {
+                  "maximum": 45,
+                  "minimum": 30,
+                  "type": "number",
+                },
+              },
+              "required": [
+                "celsius",
+              ],
+              "type": "object",
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "bpm": {
+                  "maximum": 250,
+                  "minimum": 25,
+                  "type": "number",
+                },
+              },
+              "required": [
+                "bpm",
+              ],
+              "type": "object",
+            },
+          ],
+        },
+      },
+      "required": [
+        "type",
+        "values",
+      ],
+      "type": "object",
+    },
+    "name": "add_measurement",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+        },
+        "measured_at": {
+          "type": "string",
+        },
+        "note": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "origin": {
+          "enum": [
+            "voz",
+            "atalho",
+            "setup",
+          ],
+          "type": "string",
+        },
+        "type": {
+          "enum": [
+            "blood_pressure",
+            "weight",
+            "glucose",
+            "body_temperature",
+            "heart_rate",
+          ],
+          "type": "string",
+        },
+        "values": {
+          "additionalProperties": {
+            "type": "number",
+          },
+          "propertyNames": {
+            "type": "string",
+          },
+          "type": "object",
+        },
+      },
+      "required": [
+        "id",
+        "type",
+        "values",
+        "measured_at",
+        "note",
+        "origin",
+      ],
+      "type": "object",
+    },
+    "title": "Registar medição",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Lista as métricas diárias conhecidas (Whoop e Oura): chave, nome, unidade, tipo (physical ou brand_score), regra de fonte em uso, intervalo de dias com dados e se aparece no cartão de hoje. Os scores de marca (Recovery, Readiness, Strain) são separados e nunca se misturam.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object",
+    },
+    "name": "list_metrics",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "metrics": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "available_from": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "available_to": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "key": {
+                "type": "string",
+              },
+              "kind": {
+                "enum": [
+                  "physical",
+                  "brand_score",
+                ],
+                "type": "string",
+              },
+              "name": {
+                "type": "string",
+              },
+              "source_rule": {
+                "type": "string",
+              },
+              "today_card": {
+                "type": "boolean",
+              },
+              "unit": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "key",
+              "name",
+              "unit",
+              "kind",
+              "source_rule",
+              "available_from",
+              "available_to",
+              "today_card",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+      },
+      "required": [
+        "metrics",
+      ],
+      "type": "object",
+    },
+    "title": "Métricas disponíveis",
+  },
+]
+`;

@@ -1,0 +1,39 @@
+{
+  "name": "@health-hub/server",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch --env-file-if-exists=../.env src/api.ts",
+    "key:new": "tsx src/mcp/key-new.ts",
+    "db:migrate": "tsx --env-file-if-exists=../.env src/db/cli.ts migrate",
+    "db:app-role": "tsx --env-file-if-exists=../.env src/db/cli.ts app-role",
+    "seed:staging": "tsx --env-file-if-exists=../.env src/seed/cli.ts staging",
+    "seed:export": "tsx --env-file-if-exists=../.env src/seed/cli.ts export",
+    "start:api": "node --env-file-if-exists=../.env dist/api.js",
+    "start:jobs": "node --env-file-if-exists=../.env dist/jobs.js",
+    "db:migrate:built": "node --env-file-if-exists=../.env dist/db/cli.js migrate",
+    "db:app-role:built": "node --env-file-if-exists=../.env dist/db/cli.js app-role",
+    "seed:staging:built": "node --env-file-if-exists=../.env dist/seed/cli.js staging",
+    "seed:export:built": "node --env-file-if-exists=../.env dist/seed/cli.js export"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.12",
+    "@modelcontextprotocol/hono": "2.0.2",
+    "@modelcontextprotocol/server": "2.5.0",
+    "@types/pg": "8.23.1",
+    "hono": "4.13.27",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "12.2.2",
+    "@types/node": "24.19.5",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

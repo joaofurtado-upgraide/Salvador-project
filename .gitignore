@@ -2,3 +2,13 @@
 docs/*.pdf
 .env
 .env.*
+
+# Área de trabalho do orquestrador (agentes)
+.superpowers/
+
+# Node
+node_modules/
+dist/
+coverage/
+*.log
+!.env.example

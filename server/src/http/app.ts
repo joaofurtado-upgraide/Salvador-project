@@ -1,0 +1,148 @@
+// App Hono: POST /mcp (sem estado, chave fixa), /health e 404 nas rotas OAuth.
+import { hostHeaderValidation } from "@modelcontextprotocol/hono";
+import { createMcpHandler } from "@modelcontextprotocol/server";
+import { getConnInfo } from "@hono/node-server/conninfo";
+import { Hono, type Context } from "hono";
+import type { Config } from "../config.js";
+import type { Db } from "../db/db.js";
+import { errorCode, log } from "../log.js";
+import { createMcpServer } from "../mcp/server.js";
+import { TOOLS } from "../mcp/tools/index.js";
+import { createFailureLimiter, verifyMcpCredential, type FailureLimiter } from "./auth.js";
+
+export interface AppDeps {
+  config: Config;
+  db: Db;
+  /** Limitador de falhas de autenticação; por omissão, em memória. Injetável nos testes. */
+  limiter?: FailureLimiter;
+}
+
+const HEALTH_TIMEOUT_MS = 2_000;
+
+/** Anfitriões aceites em /mcp: PUBLIC_HOSTNAMES e, fora de produção, localhost. */
+export function allowedHostnames(config: Config): string[] {
+  const publicos = (config.PUBLIC_HOSTNAMES ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter((h) => h.length > 0);
+  const local =
+    config.NODE_ENV === "development" || config.NODE_ENV === "test"
+      ? ["localhost", "127.0.0.1", "[::1]"]
+      : [];
+  return [...publicos, ...local];
+}
+
+/**
+ * IP do cliente: o último salto de x-forwarded-for, senão o do socket. A Railway acrescenta o IP
+ * real ao fim da lista; tudo o que vem antes pode ser forjado pelo cliente (um IP novo por pedido
+ * contornaria o limite), por isso só o salto da direita é de confiança.
+ */
+function clientIp(c: Context): string {
+  const xff = c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim();
+  if (xff) return xff;
+  try {
+    return getConnInfo(c).remote.address ?? "desconhecido";
+  } catch {
+    return "desconhecido";
+  }
+}
+
+const METODO_VALIDO = /^[a-z_/]+$/;
+const ERA_VALIDA = /^[0-9A-Za-z._-]{1,32}$/;
+
+function metodoSeguro(m: unknown): string {
+  return typeof m === "string" && m.length <= 64 && METODO_VALIDO.test(m) ? m : "invalid";
+}
+
+/**
+ * Regista o método JSON-RPC (nunca os parâmetros) e a versão do protocolo, para o passo 14 do guia
+ * do iPhone. Lê uma cópia do corpo; qualquer falha ao ler ou ao interpretar dá 'invalid'.
+ */
+async function logMcpRequest(req: Request): Promise<void> {
+  let method = "invalid";
+  let count: number | undefined;
+  try {
+    const corpo: unknown = JSON.parse(await req.clone().text());
+    if (Array.isArray(corpo)) {
+      count = corpo.length;
+      method = metodoSeguro((corpo[0] as { method?: unknown } | undefined)?.method);
+    } else {
+      method = metodoSeguro((corpo as { method?: unknown } | null)?.method);
+    }
+  } catch {
+    // corpo ilegível: fica 'invalid'
+  }
+  const era = req.headers.get("mcp-protocol-version");
+  log.info("mcp.request", {
+    method,
+    ...(count !== undefined ? { count } : {}),
+    ...(era !== null ? { era: ERA_VALIDA.test(era) ? era : "invalid" } : {}),
+  });
+}
+
+export function createApp(deps: AppDeps): Hono {
+  const { config, db } = deps;
+  const limiter = deps.limiter ?? createFailureLimiter();
+  const app = new Hono();
+
+  const mcp = createMcpHandler(() => createMcpServer({ db }), {
+    logger: {},
+    onerror: (e) => log.warn("mcp.error", { error_code: e.name }),
+  });
+
+  const hosts = allowedHostnames(config);
+  if (hosts.length > 0) app.use("/mcp", hostHeaderValidation(hosts));
+
+  app.get("/health", async (c) => {
+    try {
+      const sinal = AbortSignal.timeout(HEALTH_TIMEOUT_MS);
+      await Promise.race([
+        db.query("select 1"),
+        new Promise((_, reject) =>
+          sinal.addEventListener("abort", () => reject(new Error("timeout")), { once: true }),
+        ),
+      ]);
+      return c.json({ ok: true });
+    } catch {
+      return c.json({ ok: false }, 503);
+    }
+  });
+
+  // OAuth é só o plano B: estas rotas têm de dar 404 para o cliente não tentar o fluxo.
+  app.all("/.well-known/oauth-*", (c) => c.json({ error: "not_found" }, 404));
+
+  app.on(["GET", "DELETE"], "/mcp", (c) => {
+    c.header("Allow", "POST");
+    return c.json({ error: "method_not_allowed" }, 405);
+  });
+
+  app.post("/mcp", async (c) => {
+    const ip = clientIp(c);
+    // A credencial verifica-se primeiro: uma chave válida nunca é bloqueada, só as falhas contam.
+    if (!verifyMcpCredential(c.req.header("authorization"), config)) {
+      if (limiter.isBlocked(ip)) {
+        log.warn("mcp.auth", { result: "rate_limited", status: 429 });
+        return c.json({ error: "too_many_requests" }, 429);
+      }
+      limiter.recordFailure(ip);
+      const bloqueado = limiter.isBlocked(ip);
+      log.warn("mcp.auth", { result: "unauthorized", status: bloqueado ? 429 : 401 });
+      return bloqueado
+        ? c.json({ error: "too_many_requests" }, 429)
+        : c.json({ error: "unauthorized" }, 401);
+    }
+    await logMcpRequest(c.req.raw);
+    return mcp.fetch(c.req.raw);
+  });
+
+  // Sem isto o Hono faz console.error(err) com a mensagem completa (QR3): só o código estável.
+  app.onError((erro, c) => {
+    log.error("http.error", { error_code: errorCode(erro), path: c.req.path });
+    return c.json({ error: "internal" }, 500);
+  });
+
+  app.notFound((c) => c.json({ error: "not_found" }, 404));
+
+  log.debug("app.created", { count: TOOLS.length });
+  return app;
+}
