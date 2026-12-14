@@ -1,0 +1,4 @@
+# Documento de requisitos com dados pessoais: não vai para o repo enquanto for público
+docs/*.pdf
+.env
+.env.*

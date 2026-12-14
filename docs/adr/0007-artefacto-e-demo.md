@@ -1,0 +1,132 @@
+# 0007. Artefacto: ecrãs, acesso ao servidor e modo demo
+
+- Estado: Aceite (com alteração)
+- Data: 2026-12-14
+- Requisitos relacionados: E1, E2, E3, E4, E5, E6, E7, D3, D5, S1, S2, fluxos 4, 7 e 8, secção 11 ("Por confirmar": artefacto na app do iPhone; tamanho máximo de upload pelo artefacto)
+
+## Contexto
+
+Os ecrãs do Health Hub (Hoje, Métrica, Análises, Suplementos, Documentos, Dossiê) vivem num artefacto do Claude que "lê do servidor pelo conector MCP, usa o ditado para voz e gera ficheiros para descarregar". O utilizador só usa iPhone e iPad. O artefacto em modo demo (E7) é a peça mais visível da demo de Natal (antes de 24/12/2026) e não pode depender do servidor. O Félix validou a conversa + MCP numa app Android, mas o artefacto nunca foi testado.
+
+Este ADR decide: como o artefacto chega aos dados, como se faz o upload do botão "+", onde se gera o PDF do dossiê e como se monta o modo demo.
+
+### O que a plataforma permite hoje (pesquisa de 14/12/2026)
+
+| Pergunta | Resposta | Origem |
+|---|---|---|
+| O artefacto pode chamar o nosso conector MCP? | Sim. A página declara a capacidade `mcp` com a lista de conectores e ferramentas que usa; as chamadas correm com as credenciais de quem está a ver, feitas pelo claude.ai (a página nunca vê tokens). Exige plano Pro, Max, Ultra, Team ou Enterprise (o Free não tem conectores em artefactos). | Docs Claude Code, Centro de Ajuda, contrato de runtime 0.2.110 |
+| Como são as permissões? | Na primeira chamada o Claude mostra as apps e ferramentas e pede aprovação; cada ferramenta pode ser desligada e a escolha fica guardada para esse artefacto. Uma ferramenta que exija aprovação por chamada volta a pedir a cada `callTool`. As leituras em modo "manter atualizado" (`watchTool`) nunca pedem: recebem `approval_required`. | Centro de Ajuda, contrato de runtime |
+| O artefacto pode fazer `fetch`/REST ou upload multipart para o Railway? | Não. A CSP bloqueia `fetch`, XHR e WebSocket para outros hosts; formulários não têm para onde submeter; imagens remotas não carregam. Só carregam scripts de 6 CDNs públicas (cdnjs, jsDelivr, unpkg, Tailwind, jQuery, Plotly). Um `<a href>` simples abre fora da página. | Docs Claude Code (Page constraints), guia de páginas |
+| Então como se envia um ficheiro? | Pelo próprio MCP: o `callTool` aceita um argumento-ficheiro (`$file`) até **16 MiB**, que a plataforma entrega à ferramenta em base64. Onde a vista não suportar (`fileArgs` ausente), só cabe base64 dentro do limite de **1 MiB** do input. `<input type="file">` funciona (no iOS dá Fototeca / Tirar fotografia / Ficheiros). | Contrato de runtime (`mcp`) |
+| Há limite na resposta das ferramentas? | Sim, existe (`response_too_large`), mas o valor não está documentado. As ferramentas de leitura têm de agregar e filtrar. | Contrato de runtime (`mcp`) |
+| Abre dentro da app do Claude no iPhone? | Os artefactos estão nas apps iOS/Android desde 21/07/2025 e veem-se no separador Artefactos. O contrato de runtime refere explicitamente a app iOS (áreas seguras; folha de partilha nativa nos downloads). **Mas** os conectores em artefactos estão documentados só "on Claude on web and desktop". iPad não é mencionado. | Centro de Ajuda, blog, contrato de runtime |
+| Gerar ficheiros para descarregar? | Sim, com a capacidade `downloads` (`save({filename, data})`, PDF incluído). Na app iOS o ficheiro sai pela **folha de partilha nativa**. Descargas iniciadas pela página (`<a download>`, `blob:`) e `window.print` são bloqueadas. Quem só tem o link público recebe `null`. | Contrato de runtime (`downloads`), docs Claude Code |
+| Ditado? | A capacidade `dictation` só existe em browsers Chromium e na app desktop; no iPhone devolve `null`. Microfone e Web Share diretos são bloqueados. Resta o ditado do teclado do iOS em campos de texto. | Contrato de runtime (`dictation`), guia de páginas |
+| Persistência? | `localStorage`/IndexedDB ficam num único browser e podem falhar. A capacidade `db` guarda até 100 MB / 25 000 documentos, e `assets` guarda ficheiros (20 MB cada), ambos **na infraestrutura da Anthropic**. As respostas MCP ficam em cache no browser de quem vê (até 7 dias, limpas no logout). | Centro de Ajuda, contrato de runtime |
+| Partilha? | Um artefacto nasce privado. Em planos pessoais só há partilha por link público; quem abre de fora não tem `mcp`, `downloads` nem `dictation`. Mudar a partilha exige web ou desktop. | Docs Claude Code, Centro de Ajuda |
+| Limites da página? | 16 MiB renderizada; publicada a partir de ficheiros pode ter ficheiros ao lado (por exemplo um `.json`) lidos por caminho relativo. Não pode embutir PDFs. Só `#nome` simples no URL. | Guia de páginas |
+
+Nota: os artefactos criados em chat antes de 16/09/2026 são "legacy" (armazenamento de 20 MB, só texto). Tutoriais anteriores a essa data não se aplicam.
+
+## Opções consideradas
+
+### Opção A — Artefacto do Claude a ler por MCP (proposta do documento)
+
+Uma página única, publicada na conta do utilizador, com a capacidade `mcp` apontada ao conector "Health Hub" e `downloads` para o PDF. Modo demo com dados embutidos.
+
+- Prós: é o desenho do documento de requisitos; sem autenticação nossa (usa a ligação do conector); as permissões nativas respeitam "nada muda sem confirmação"; cache e atualização incluídas (`watchTool`); o PDF sai pela folha de partilha do iPhone; o modo demo funciona sem servidor e sem conector.
+- Contras: conectores em artefactos na app iOS não estão documentados (pode obrigar a abrir no Safari); upload limitado a 16 MiB (ou 1 MiB); limite de resposta desconhecido; sem ditado próprio no iPhone; plataforma a mudar depressa; exige plano pago e que o artefacto seja da conta dele.
+- Custo/esforço: cerca de 5 a 6 dias para os 6 ecrãs em modo demo, mais 2 a 3 dias para ligar ao servidor.
+- Risco para a demo: baixo. O modo demo não usa nenhuma capacidade incerta, exceto `downloads` para o PDF.
+
+### Opção B — Artefacto a falar diretamente com a REST do servidor
+
+A página faria `fetch` aos endpoints REST (os dos Atalhos) e `POST /documents` multipart.
+
+- Prós: uploads sem limite da plataforma; um só contrato (REST).
+- Contras: **tecnicamente impossível**. A CSP bloqueia qualquer pedido a hosts externos e não há configuração que a alargue. Além disso obrigaria a pôr um token dentro da página.
+- Custo/esforço: não aplicável.
+- Risco para a demo: total. Excluída.
+
+### Opção C — Web app/PWA nossa servida pelo Railway
+
+Os mesmos ecrãs numa PWA nossa, com link a partir da conversa e "Adicionar ao ecrã principal".
+
+- Prós: controlo total (upload multipart sem limite, Web Share com ficheiros, ícone e nome próprios, offline); é o caminho natural para a "app própria".
+- Contras: autenticação e sessão nossas para dados de saúde expostos na web (mais superfície de ataque, mais trabalho); sai do Claude, contra a tese do produto ("a cara é o Claude"); duplica o que o conector já dá; mais uma peça para alojar e manter.
+- Custo/esforço: 8 a 10 dias com autenticação decente. Só em modo demo seria semelhante à opção A.
+- Risco para a demo: médio. Tecnicamente previsível, mas não mostra o produto que vamos entregar.
+
+### Opção D — Híbrido: artefacto para os ecrãs, página no servidor para upload e dossiê
+
+Artefacto para ler e mostrar; o botão "+" e o dossiê abrem uma página nossa por `<a href>`.
+
+- Prós: contorna os limites de upload e de resposta; mantém os ecrãs no Claude.
+- Contras: herda a autenticação web da opção C para duas funções; o utilizador salta entre a app do Claude e o Safari; o Atalho "Guardar no Health Hub" já cobre o upload do dia a dia (D3) com token.
+- Custo/esforço: opção A mais 3 a 4 dias.
+- Risco para a demo: baixo para a demo (não precisa da parte web), mas acrescenta trabalho sem necessidade provada.
+
+## Decisão
+
+> **Atualização 2026-12-14 (decisão do João):** não há demo de Natal. O artefacto liga-se ao servidor de staging desde o início (fonte MCP), com dados fictícios carregados na base de dados de staging. O modo demo com dataset embutido (E7) deixa de ser prioritário: fica como fonte de dados para desenvolvimento e testes da UI, não como entrega.
+
+> **Atualização 2026-12-14 (ADR 0008):** proposta, por aceitar. `upload_document` não muda (o servidor grava no Google Drive do utilizador). `get_document_link` passa a devolver a ligação do Drive, que abre na app Drive ou no Safari com a sessão Google dele; a ligação assinada para a `api` fica como plano B e para o PDF do dossiê. Acrescentar ao teste do primeiro dia (ponto 10): abrir uma ligação do Drive a partir do artefacto no iPhone e no iPad.
+
+**Opção A**, com o código preparado para as saídas da opção D e para uma futura PWA (opção C), que só se constroem se os testes no iPhone falharem.
+
+1. **Um artefacto, duas fontes de dados.** Toda a UI lê de uma interface `FonteDeDados` com duas implementações: `FonteDemo` (dataset embutido) e `FonteMcp` (`watchTool`/`callTool`). O contrato são os esquemas de saída das ferramentas MCP (ADR 0002). Trocar mais tarde para uma `FonteRest` numa PWA não toca nos ecrãs. O ecrã Hoje trata o estado `pending` da frase do dia: enquanto os dados da noite não chegam, mostra a frase da véspera com a data (ADR 0003 e 0004).
+2. **Build de Natal arranca em modo demo**, com etiqueta "Demo" sempre visível, e desenha logo, sem esperar pelo `claude.use()` (que pode demorar mais de 60 s a responder `null`). O modo "ao vivo" fica atrás de um interruptor.
+3. **Manifesto `mcp` mínimo.** Só leituras (`list_metrics`, `get_daily_insight`, `get_metrics`, `get_labs`, `get_supplements`, `get_supplement_changes`, `get_intakes`, `get_measurements`, `list_documents`, `search_archive`, `get_document`, `get_document_link`, `get_status`) e três ações com toque explícito: `upload_document` (nova), `confirm_document` e `get_dossier_data` (nova, leitura). Os nomes são os da tabela do ADR 0002, que já inclui as duas novas. Registar medições e mudar suplementos continua a ser só pela conversa. As ferramentas de escrita mantêm "pedir sempre".
+4. **Botão "+" (E5):** `<input type="file">` e `callTool("Health Hub", "upload_document", …)` com argumento-ficheiro. Limite: **16 MiB por ficheiro**; sem `fileArgs`, ou acima do limite, o ecrã explica que deve usar o Atalho "Guardar no Health Hub". Não usamos a capacidade `assets` (os originais ficariam na Anthropic e o servidor não os conseguiria ler). Abrir um original: `get_document_link` devolve uma ligação assinada de curta duração para a nossa API, aberta por `<a href>`. A API desencripta e serve o ficheiro; não é um URL pré-assinado do bucket, porque os originais estão encriptados (ADR 0003).
+5. **Dossiê (E6):** o conteúdo (secções, dados e origem de cada um) é sempre decidido no servidor, de forma determinística, nunca pelo LLM. A paginação usa um único template **pdfmake** (0.3.x, corre em Node e no browser; tabelas, cabeçalhos repetidos, rodapé com páginas, Roboto com acentos portugueses). No artefacto o PDF é gerado localmente (demo e ao vivo) e sai por `downloads.save` para a folha de partilha. Na conversa, `build_dossier` gera no servidor com o mesmo template e devolve um link assinado. Se o ADR 0002 escolher Python, o servidor usa WeasyPrint ou ReportLab e o pdfmake fica só para a demo. Excluídos: Chromium headless no Railway (pesado), `window.print` (bloqueado) e PDF feito pelo Claude na conversa (não determinístico, contra "só dados em bruto"). Anexar os originais ao dossiê fica só do lado do servidor, depois da demo.
+6. **Voz:** a voz é da conversa. O artefacto quase não tem campos de texto; onde houver, serve o ditado do teclado do iOS. Não usamos `dictation` nem `sample`.
+7. **Sem dados de saúde no armazenamento do artefacto.** Nada de `db`/`assets`; `localStorage` só para conveniências (separador e período escolhidos). Os 4 cartões do Hoje são preferência guardada no servidor.
+8. **Modo demo (E7):** um script com semente fixa (`scripts/gerar-demo`, o mesmo gerador do ADR 0004, de onde vêm as métricas Whoop e Oura) gera `demo/dataset.json` no formato exato das respostas das ferramentas MCP, validado contra os esquemas em CI. O mesmo ficheiro semeia a base de dados do servidor de demo, para a conversa e o artefacto contarem a mesma história. Conteúdo: 92 dias de Whoop e Oura (valor por fonte e média; scores proprietários separados), 2 análises de laboratórios diferentes com unidades diferentes (uma com 34 marcadores e 2 fora da referência), 8 suplementos em 3 blocos, tomas com algumas falhas, medições de tensão e 3 mudanças de suplementos. A narrativa é desenhada, não aleatória: o magnésio passa para a noite e a HRV cai três dias seguidos, e o último dia reproduz os números do fluxo 1 (recuperação 64, sono 7h12, HRV 58, FC 52). As datas são relativas e ancoradas a "hoje" ao carregar, para a demo nunca parecer desatualizada. Tudo inventado; nenhum dado real.
+9. **Gráficos:** Chart.js 4 com o plugin de anotações (ambos no cdnjs) para as linhas verticais das mudanças de suplementos.
+10. **Primeiro dia: teste num iPhone real** (app do Claude e Safari) com um artefacto mínimo: abrir na app; `mcp` com consentimento; upload de um PDF de 5 MB; `downloads.save` de um PDF; ditado do teclado; "Adicionar ao ecrã principal"; repetir no iPad. O resultado fecha os dois pontos "por confirmar" da secção 11.
+
+Porquê: a opção B não existe; a C e a D pagam autenticação web para resolver problemas que ainda não provámos ter; a A é a única em que a demo de Natal já é o produto final com outra fonte de dados.
+
+## Consequências
+
+Fica mais fácil:
+- A demo não depende do servidor, do conector nem do plano da conta (exceto o botão do PDF).
+- Sem login nosso nos ecrãs; as confirmações de escrita são as nativas.
+- Passar a PWA ou app própria: troca-se a fonte de dados, os ecrãs ficam.
+
+Fica mais difícil ou passa a ser obrigação:
+- O artefacto final tem de ser publicado **na conta do utilizador** (quem vem de fora não tem `mcp` nem `downloads`); passa a ser um passo do setup.
+- O conector tem de se chamar exatamente "Health Hub" e não pode ser renomeado nem duplicado (o artefacto encontra-o pelo nome).
+- Pedidos ao ADR 0002, já refletidos lá: ferramentas de leitura com `readOnlyHint: true` e esquema de saída; respostas agregadas e pequenas (1 ano em médias, não em bruto); novas ferramentas `upload_document` e `get_dossier_data`; corpo de pedido até cerca de 22 MB (16 MiB em base64); ligações assinadas de curta duração, servidas pela API e não pelo bucket (ADR 0003).
+- Os ficheiros enviados pelo "+" passam em trânsito pela plataforma da Anthropic (não pela conversa), e as respostas MCP ficam em cache no browser do dispositivo.
+- Se os conectores em artefactos não funcionarem dentro da app iOS, o modo ao vivo abre-se no Safari com "Adicionar ao ecrã principal"; se nem aí, avançamos para a opção D ou C.
+- A vista "1a" na demo mostra só 3 meses (parâmetro do script, se quisermos mais).
+
+Adiamos:
+- Página de upload no servidor e PWA (opções D e C).
+- Originais em anexo no dossiê.
+- A "tarefa agendada que atualiza o artefacto" do documento: deixa de ser precisa, o artefacto lê ao vivo.
+- Conectores interativos (MCP Apps, UI servida pelo nosso servidor dentro da conversa): a documentação sobre mobile é contraditória; reavaliar depois da demo.
+
+## Perguntas para o Salvador
+
+1. Qual é o plano da conta Claude onde o Health Hub vai correr (Free, Pro, Max, Team)? Os dados ao vivo no artefacto exigem Pro ou superior.
+2. A demo de 24/12 é mostrada na conta e no iPhone do utilizador final, ou numa conta e num dispositivo nossos? (O botão do PDF e os dados ao vivo só funcionam para o dono do artefacto.)
+3. Podemos publicar o artefacto com sessão iniciada na conta dele (presencialmente, no setup), ou a conta pode ser adicionada a uma organização Team nossa?
+4. Que modelos e versões tem (iPhone, iPad, iOS/iPadOS) e a app do Claude está instalada e atualizada nos dois?
+5. Os PDFs de análises e exames que recebe costumam passar os 15 MB (por exemplo, exames de imagem)?
+
+## Fontes
+
+Consultadas a 2026-12-14.
+
+- [What are artifacts and how do I use them? (Centro de Ajuda Claude)](https://support.claude.com/en/articles/17153992-what-are-artifacts-and-how-do-i-use-them): planos, iOS/Android, conectores "on web and desktop", armazenamento, uploads, artefactos legacy.
+- [Share session output as artifacts (docs Claude Code)](https://code.claude.com/docs/en/artifacts): conectores MCP em artefactos, consentimento por quem vê, downloads, CSP, 16 MiB, partilha.
+- [Third-party hosts for artifact fonts and libraries (docs Claude Code)](https://code.claude.com/docs/en/network-config#third-party-hosts-for-artifact-fonts-and-libraries): CDNs permitidas.
+- [Add a connector that isn't in the directory (docs Claude)](https://claude.com/docs/connectors/custom/remote-mcp): conectores personalizados por plano, autenticação, permissões por ferramenta.
+- [Use interactive connectors in Claude (Centro de Ajuda)](https://support.claude.com/en/articles/13454812-use-interactive-connectors-in-claude): MCP Apps e disponibilidade.
+- [Build artifacts (blog Claude)](https://claude.com/blog/build-artifacts): datas (apps móveis a 21/07/2025; MCP e armazenamento a 21/10/2025).
+- Contrato de runtime dos artefactos 0.2.110, lido pelo conector de artefactos do Claude (guia "pages" e capacidades `mcp`, `downloads`, `dictation`, `assets`); sem link público. Daqui vêm os limites de 16 MiB e 1 MiB, `response_too_large`, a folha de partilha no iOS e o ditado só em Chromium.
+- [pdfmake 0.3 (documentação)](https://pdfmake.github.io/docs/0.3/) e [versão no cdnjs](https://api.cdnjs.com/libraries/pdfmake?fields=version,latest) (0.3.16).
+- [Chart.js no cdnjs](https://api.cdnjs.com/libraries/Chart.js?fields=version,latest) (4.6.3) e [chartjs-plugin-annotation no cdnjs](https://api.cdnjs.com/libraries/chartjs-plugin-annotation?fields=version,latest) (3.1.0).
+- [Documento de requisitos v2](../Health%20Hub%20-%20Documento%20completo%20v2.pdf) (14/12/2026), secções 4, 7, 8 e 11.
