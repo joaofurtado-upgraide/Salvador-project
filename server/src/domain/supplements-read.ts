@@ -1,6 +1,7 @@
 // Leitura: suplementos ativos por bloco e histórico de mudanças.
 import { z } from "zod";
 import type { Queryable } from "../db/db.js";
+import { fitToBudget } from "./budget.js";
 import { summarizeSupplementChange, type SupplementChangeRow } from "./supplement-summary.js";
 import { lisbonDay } from "./time.js";
 
@@ -83,7 +84,7 @@ export async function getSupplements(
   return out;
 }
 
-const MAX_CHANGES = 500;
+const MAX_CHANGES = 250;
 
 export const getSupplementChangesInput = z
   .strictObject({
@@ -135,25 +136,29 @@ export async function getSupplementChanges(
     ),
   ]);
   const etiquetas = new Map(blocos.rows.map((b) => [b.key, b.label_pt]));
-  const truncated = mudancas.rows.length > MAX_CHANGES;
   // A consulta vem da mais recente para a mais antiga: ao cortar perdem-se as mais antigas.
-  const changes = mudancas.rows
-    .slice(0, MAX_CHANGES)
-    .reverse()
-    .map(({ name, recorded_at, ...c }) => ({
-      ...c,
-      supplement: name,
-      recorded_at: recorded_at.toISOString(),
-      summary_pt: summarizeSupplementChange(
-        {
-          supplement: name,
-          change_type: c.change_type,
-          field: c.field,
-          before: c.before,
-          after: c.after,
-        },
-        etiquetas,
-      ),
-    }));
+  const todas = mudancas.rows.slice(0, MAX_CHANGES).map(({ name, recorded_at, ...c }) => ({
+    ...c,
+    supplement: name,
+    recorded_at: recorded_at.toISOString(),
+    summary_pt: summarizeSupplementChange(
+      {
+        supplement: name,
+        change_type: c.change_type,
+        field: c.field,
+        before: c.before,
+        after: c.after,
+      },
+      etiquetas,
+    ),
+  }));
+  // QR7: além do limite de linhas, corta pelo tamanho serializado (notas e valores longos).
+  const { kept, cut } = fitToBudget(todas, (cs) => ({
+    count: cs.length,
+    changes: cs,
+    truncated: true,
+  }));
+  const changes = kept.reverse();
+  const truncated = cut || mudancas.rows.length > MAX_CHANGES;
   return { count: changes.length, changes, truncated };
 }

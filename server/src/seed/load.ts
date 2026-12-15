@@ -39,7 +39,7 @@ function resolver(ids: Map<string, number>, chaves: string[]): number[] {
  * outro conjunto ou com dados que não vêm do gerador. O seed_run é gravado no fim, por isso
  * uma falha a meio deixa a base por limpar (o arquivo só acrescenta): recriar a base de staging.
  */
-export async function loadSeed(db: Db, data: GeneratedData): Promise<LoadResult> {
+export async function loadSeed(db: Db, data: GeneratedData, now?: Date): Promise<LoadResult> {
   // Uma transação dedicada só segura o trancador (consultivo) durante toda a carga: duas
   // execuções em simultâneo não passam as duas a verificação. O trabalho usa ligações próprias.
   return db.transaction(async (tx) => {
@@ -49,11 +49,11 @@ export async function loadSeed(db: Db, data: GeneratedData): Promise<LoadResult>
     if (r.rows[0]?.ok !== true) {
       throw new OperatorError("Já há uma carga do seed a correr nesta base. Espera que termine.");
     }
-    return carregar(db, data);
+    return carregar(db, data, now);
   });
 }
 
-async function carregar(db: Db, data: GeneratedData): Promise<LoadResult> {
+async function carregar(db: Db, data: GeneratedData, now?: Date): Promise<LoadResult> {
   const estado = await getSeedState(db);
   const igual = estado.runs.some(
     (r) =>
@@ -78,7 +78,7 @@ async function carregar(db: Db, data: GeneratedData): Promise<LoadResult> {
     );
   }
 
-  const ctx: Ctx = { channel: "seed" };
+  const ctx: Ctx = { channel: "seed", ...(now ? { now } : {}) };
   const counts: Record<string, number> = {};
 
   const doctorIds = await ingestDoctors(

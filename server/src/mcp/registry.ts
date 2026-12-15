@@ -8,7 +8,9 @@ import type {
 import type { z } from "zod";
 import type { Db } from "../db/db.js";
 import { DomainError } from "../domain/errors.js";
+import type { OnDocumentStored } from "../domain/originals.js";
 import { log } from "../log.js";
+import type { OriginalStore } from "../store/original-store.js";
 
 export type ToolPhase = "demo" | "v1";
 
@@ -16,6 +18,10 @@ export interface ToolDeps {
   db: Db;
   /** Relógio injetável (testes); por omissão, o instante atual. "Hoje" calcula-se em Lisboa. */
   now?: () => Date;
+  /** Armazenamento dos originais (construído uma vez, na api). */
+  store?: OriginalStore | undefined;
+  /** Gancho "documento guardado" (a leitura liga-se aqui). */
+  onDocumentStored?: OnDocumentStored | undefined;
 }
 
 export function toolNow(deps: ToolDeps): Date {

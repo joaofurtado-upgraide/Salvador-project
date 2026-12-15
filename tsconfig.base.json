@@ -9,6 +9,7 @@
     "lib": ["ES2023"],
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
+    "resolveJsonModule": true,
     "types": ["node"]
   }
 }

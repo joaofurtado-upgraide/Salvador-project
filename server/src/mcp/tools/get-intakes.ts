@@ -28,6 +28,7 @@ export const getIntakesTool = defineReadTool({
           z.object({
             key: z.string(),
             label: z.string(),
+            time: z.string(),
             supplements: z.array(
               z.object({
                 name: z.string(),

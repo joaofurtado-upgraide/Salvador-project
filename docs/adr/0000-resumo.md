@@ -12,7 +12,7 @@ Estas decisões prevalecem sobre o texto original dos ADR.
 2. **Não há demo de Natal com dados fictícios.** Em vez dela, um **MVP** que valida as funcionalidades principais num ambiente de **staging** no Railway, testado no iPhone e na conta Claude do João, com dados gerados. O setup com o utilizador final vem depois do MVP validado (0001, 0003, 0007).
 3. **Servidor em TypeScript** (0002).
 4. **O RAG fica dentro do âmbito do projeto:** primeiro a pesquisa de texto, depois o RAG híbrido com avaliação (0005).
-5. **Os termos da Oura ficam para o Salvador responder** (perguntas-salvador.md, 0004).
+5. **Os termos da Oura ficam para o Salvador responder** (perguntas-salvador.md, 0004). A 15/12/2026 o Salvador confirmou a restrição da Oura e o fluxo OAuth da Whoop, que já usa; os passos ficaram no 0004.
 6. **Originais no Google Drive** do Workspace do utilizador, com o bucket como plano B (0008). A cópia diária para o R2 não se implementa já: reavalia-se mais à frente se é necessária.
 
 Ficam como propostas por omissão, sem objeção: chave fixa no conector com OAuth como plano B (0002); frase do dia gerada quando chegam os dados da noite, o mais tardar às 11:00 (0004); restantes decisões dos ADR 0003, 0004 e 0006.

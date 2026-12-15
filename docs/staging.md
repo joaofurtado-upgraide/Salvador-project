@@ -46,7 +46,28 @@ Definidas por serviço, na interface do Railway. Usar referências (`${{Postgres
 | `MCP_API_KEY_SHA256` | sim | não | Hash da chave do conector (passo 5). Um segundo hash, separado por vírgula, serve para a rotação. |
 | `SHORTCUTS_TOKEN_SHA256` | sim | não | Hash do token dos Atalhos do iPhone (passo 5). Um segundo hash, separado por vírgula, serve para a rotação. Sem ele a `api` recusa arrancar em `staging`. |
 | `PUBLIC_HOSTNAMES` | sim | não | **O domínio Railway da `api`** (só o nome, sem `https://`), p. ex. o que aparece em Settings, Networking. Sem isto o servidor recusa arrancar em `staging`. |
+| `ORIGINAL_STORE` | sim | **sim** | `s3` no staging enquanto não houver Drive; `drive` em produção. Sem isto (ou com `memory`) a `api` e o `jobs` recusam arrancar em `staging`. O `jobs` precisa do armazenamento para ler os documentos. |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | com `s3` | **com `s3`** | Referências às variáveis do bucket do Railway (ver abaixo), nos dois serviços. |
+| `GOOGLE_SERVICE_ACCOUNT_JSON`, `DRIVE_SHARED_DRIVE_ID` | com `drive` | **com `drive`** | JSON da conta de serviço (em claro ou em base64) e id do Drive partilhado (ver abaixo), nos dois serviços. |
+| `DRIVE_IMPERSONATE` | opcional | opcional | Utilizador a representar, só com delegação ao nível do domínio (produção). |
+| `ANTHROPIC_API_KEY` | sim | sim | Chave da API da Anthropic. No `jobs` serve a leitura de documentos e a frase do dia; na `api` serve a leitura imediata depois de um upload. Sem ela a leitura fica por configurar (`skipped` / `not_configured`) e não há frase do dia. |
+| `LLM_MODEL_READ` | opcional | opcional | Modelo que lê os documentos (por omissão `claude-opus-5-5`). |
+| `LLM_MODEL_INSIGHT` | não | opcional | Modelo da frase do dia (por omissão `claude-opus-5-5`). Só o `jobs` a gera. |
+| `LLM_PRICE_INPUT_USD_PER_MTOK`, `LLM_PRICE_OUTPUT_USD_PER_MTOK` | não | opcional | Preço por milhão de tokens (USD), só para um modelo que não esteja na tabela de preços do código. |
 | `PORT` | o Railway define | n/a | Não definir à mão. |
+
+### Originais: bucket do Railway (driver `s3`)
+
+1. No projeto, **New, Bucket** (região UE). O Railway cria as variáveis do bucket (endpoint, nome, região, chave de acesso e chave secreta).
+2. Na `api` e no `jobs`, definir `ORIGINAL_STORE=s3` e `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` como **referências** às variáveis do bucket (`${{Bucket.…}}`), nunca copiando valores.
+3. Os ficheiros ficam em `originais/AAAA/<sha256>`. O acesso é por endereço de caminho (`forcePathStyle`); os links são URLs pré-assinados de 15 minutos.
+
+### Originais: Drive partilhado de teste (driver `drive`)
+
+1. No Google Cloud, criar um projeto, ativar a **Google Drive API** e criar uma **conta de serviço**; gerar uma chave JSON (vai só para a variável `GOOGLE_SERVICE_ACCOUNT_JSON`, em claro ou em base64; nunca para o repositório).
+2. No Drive (Workspace), criar um **Drive partilhado** de teste e adicionar o e-mail da conta de serviço como **Gestor de conteúdo**. O id do Drive partilhado (o último segmento do URL) vai para `DRIVE_SHARED_DRIVE_ID`.
+3. Definir `ORIGINAL_STORE=drive`. O servidor cria `Originais/AAAA/` sozinho. Os ficheiros têm como nome o SHA-256 (o nome original não vai para o Drive).
+4. Em produção, com delegação ao nível do domínio (DWD) autorizada no Admin Console para o âmbito `https://www.googleapis.com/auth/drive`, definir também `DRIVE_IMPERSONATE`.
 
 ## 4. Papel `hh_app` e migrações
 
@@ -77,12 +98,16 @@ As consultas SQL abaixo (e as do guia do iPhone, passo 7) correm no separador **
 1. **Extensões.** Como dono, `SELECT name, default_version FROM pg_available_extensions WHERE name IN ('vector', 'unaccent');` devolve as duas linhas.
 2. **`arquivo` só acrescenta.** Ligado como `hh_app`: `UPDATE arquivo.note SET text = text;` e `DELETE FROM arquivo.note;` falham com "permission denied".
 3. **`api` sempre ligada.** Sem tráfego durante 30 minutos, `GET https://<PUBLIC_HOSTNAMES>/health` responde de imediato (não há arranque a frio) e o serviço não aparece como "Sleeping".
-4. **`jobs`.** Ao fim de 15 minutos há linhas em `sistema.job_run` (ver `SELECT job, day, status, error_code FROM sistema.job_run ORDER BY created_at DESC LIMIT 10;`). Nesta iteração as tarefas só se registam como `skipped` / `not_implemented`, nas horas certas de Lisboa (03:45, 05:00, 06:30 a 11:00, 13:00).
+4. **`jobs`.** Há linhas em `sistema.job_run` (ver `SELECT job, day, status, error_code FROM sistema.job_run ORDER BY created_at DESC LIMIT 10;`), nas horas certas de Lisboa. `close_day` (05:00), `daily_insight` (06:30 a 11:00) e `read_documents` (todas as janelas, só deixa linha quando há documentos) correm a sério; `backup` (03:45) e `midday_sync` (13:00) ainda só se registam como `skipped` / `not_implemented`. Sem `ANTHROPIC_API_KEY`, `daily_insight` e `read_documents` ficam `skipped` / `not_configured` (uma linha por dia). Com a chave mas sem armazenamento, `read_documents` regista `error` / `store_not_configured`; em `staging` e `production` o `jobs` nem arranca sem a configuração do armazenamento.
 5. Seguir `docs/validacao-iphone.md`.
 
 ## Incertezas a confirmar no primeiro deploy
 
 - Os nomes dos campos de `railway/*.json` foram conferidos com o esquema oficial (`https://railway.com/railway.schema.json`, lido a 14/12/2026). O `builder: "RAILPACK"` está marcado como **experimental** nesse esquema; se falhar, trocar por `NIXPACKS`.
 - O Railpack pode ou não incluir devDependencies na imagem final; por isso a produção usa só `node dist/...`.
-- Um serviço com `cronSchedule` corre o `startCommand` e tem de terminar: o `jobs` fecha o pool e sai (código 0, ou 1 em erro; timeout global de 10 minutos).
+- Um serviço com `cronSchedule` corre o `startCommand` e tem de terminar: o `jobs` fecha o pool e sai (código 0, ou 1 em erro; timeout global de 14 minutos; só se reclamam documentos novos se restarem pelo menos 9 minutos, porque uma leitura pode demorar até 8).
 - O Railway só aplica o ficheiro de configuração ao serviço se o caminho estiver indicado nas definições.
+
+## Testes locais: Postgres dentro do WSL2
+
+A suite de testes arranca um Postgres com Testcontainers. No Windows, o redirecionador de portas do Docker Desktop corta por vezes ligações em rajadas (`ECONNRESET`); os testes já repetem as ligações (`RetryingPool`, só em testes). Para o evitar de vez, apontar `TEST_DATABASE_URL` para um Postgres (com pgvector) a correr dentro do WSL2, ligado pelo IP do WSL, p. ex. `TEST_DATABASE_URL=postgres://postgres:palavra-passe-ficticia@<ip-do-wsl>:5432/postgres pnpm test`. Não usar o mesmo cluster do `DATABASE_URL` de desenvolvimento (os testes redefinem a palavra-passe do papel `hh_app`).

@@ -1,0 +1,1073 @@
+[
+  {
+    "key": "hemoglobina",
+    "name_pt": "Hemoglobina",
+    "synonyms": ["hgb"],
+    "canonical_unit": "g/dL",
+    "display_unit": "g/dL",
+    "molar_mass": null,
+    "loinc": "718-7",
+    "plausible_low": 2,
+    "plausible_high": 25
+  },
+  {
+    "key": "hematocrito",
+    "name_pt": "Hematócrito",
+    "synonyms": ["hct"],
+    "canonical_unit": "%",
+    "display_unit": "%",
+    "molar_mass": null,
+    "loinc": "4544-3",
+    "plausible_low": 10,
+    "plausible_high": 70,
+    "fraction": true
+  },
+  {
+    "key": "eritrocitos",
+    "name_pt": "Eritrócitos",
+    "synonyms": ["globulos vermelhos", "hemacias", "rbc"],
+    "canonical_unit": "10*12/L",
+    "display_unit": "10^12/L",
+    "molar_mass": null,
+    "loinc": "789-8",
+    "plausible_low": 1,
+    "plausible_high": 9
+  },
+  {
+    "key": "leucocitos",
+    "name_pt": "Leucócitos",
+    "synonyms": ["globulos brancos", "wbc"],
+    "canonical_unit": "10*9/L",
+    "display_unit": "10^9/L",
+    "molar_mass": null,
+    "loinc": "6690-2",
+    "plausible_low": 0.1,
+    "plausible_high": 500
+  },
+  {
+    "key": "plaquetas",
+    "name_pt": "Plaquetas",
+    "synonyms": ["plt", "trombocitos"],
+    "canonical_unit": "10*9/L",
+    "display_unit": "10^9/L",
+    "molar_mass": null,
+    "loinc": "777-3",
+    "plausible_low": 1,
+    "plausible_high": 1500
+  },
+  {
+    "key": "vgm",
+    "name_pt": "Volume globular médio (VGM)",
+    "synonyms": ["mcv", "volume corpuscular medio"],
+    "canonical_unit": "fL",
+    "display_unit": "fL",
+    "molar_mass": null,
+    "loinc": "787-2",
+    "plausible_low": 50,
+    "plausible_high": 150
+  },
+  {
+    "key": "hcm",
+    "name_pt": "Hemoglobina corpuscular média (HCM)",
+    "synonyms": ["mch"],
+    "canonical_unit": "pg",
+    "display_unit": "pg",
+    "molar_mass": null,
+    "loinc": "785-6",
+    "plausible_low": 15,
+    "plausible_high": 45
+  },
+  {
+    "key": "chcm",
+    "name_pt": "Concentração de hemoglobina corpuscular média (CHCM)",
+    "synonyms": ["mchc"],
+    "canonical_unit": "g/dL",
+    "display_unit": "g/dL",
+    "molar_mass": null,
+    "loinc": "786-4",
+    "plausible_low": 20,
+    "plausible_high": 45
+  },
+  {
+    "key": "rdw",
+    "name_pt": "Amplitude de distribuição dos eritrócitos (RDW)",
+    "synonyms": ["red cell distribution width"],
+    "canonical_unit": "%",
+    "display_unit": "%",
+    "molar_mass": null,
+    "loinc": "788-0",
+    "plausible_low": 8,
+    "plausible_high": 35
+  },
+  {
+    "key": "neutrofilos_abs",
+    "name_pt": "Neutrófilos (absolutos)",
+    "synonyms": ["neutrofilos", "neutrophils"],
+    "canonical_unit": "10*9/L",
+    "display_unit": "10^9/L",
+    "molar_mass": null,
+    "loinc": "751-8",
+    "plausible_low": 0,
+    "plausible_high": 50
+  },
+  {
+    "key": "linfocitos_abs",
+    "name_pt": "Linfócitos (absolutos)",
+    "synonyms": ["linfocitos", "lymphocytes"],
+    "canonical_unit": "10*9/L",
+    "display_unit": "10^9/L",
+    "molar_mass": null,
+    "loinc": "731-0",
+    "plausible_low": 0,
+    "plausible_high": 50
+  },
+  {
+    "key": "monocitos_abs",
+    "name_pt": "Monócitos (absolutos)",
+    "synonyms": ["monocitos", "monocytes"],
+    "canonical_unit": "10*9/L",
+    "display_unit": "10^9/L",
+    "molar_mass": null,
+    "loinc": "742-7",
+    "plausible_low": 0,
+    "plausible_high": 10
+  },
+  {
+    "key": "eosinofilos_abs",
+    "name_pt": "Eosinófilos (absolutos)",
+    "synonyms": ["eosinofilos", "eosinophils"],
+    "canonical_unit": "10*9/L",
+    "display_unit": "10^9/L",
+    "molar_mass": null,
+    "loinc": "711-2",
+    "plausible_low": 0,
+    "plausible_high": 10
+  },
+  {
+    "key": "basofilos_abs",
+    "name_pt": "Basófilos (absolutos)",
+    "synonyms": ["basofilos", "basophils"],
+    "canonical_unit": "10*9/L",
+    "display_unit": "10^9/L",
+    "molar_mass": null,
+    "loinc": "704-7",
+    "plausible_low": 0,
+    "plausible_high": 5
+  },
+  {
+    "key": "glicemia_jejum",
+    "name_pt": "Glicose em jejum",
+    "synonyms": ["glicemia em jejum", "glicose em jejum", "glucose em jejum", "fasting glucose"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 180.156,
+    "loinc": "1558-6",
+    "plausible_low": 10,
+    "plausible_high": 2000
+  },
+  {
+    "key": "glicemia_pos_prandial",
+    "name_pt": "Glicose pós-prandial",
+    "synonyms": ["glicemia pos prandial", "glicose 2h pos prandial", "glicose pos carga"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 180.156,
+    "loinc": null,
+    "plausible_low": 10,
+    "plausible_high": 2000
+  },
+  {
+    "key": "hba1c",
+    "name_pt": "Hemoglobina glicada (HbA1c)",
+    "synonyms": ["hemoglobina glicosilada", "a1c", "hba1c ifcc"],
+    "canonical_unit": "%",
+    "display_unit": "%",
+    "molar_mass": null,
+    "loinc": "4548-4",
+    "plausible_low": 2,
+    "plausible_high": 20,
+    "special": [
+      {
+        "unit": "mmol/mol",
+        "from": ["mmol/mol"],
+        "scale": 0.09148,
+        "offset": 2.152
+      }
+    ],
+    "fraction": true
+  },
+  {
+    "key": "ureia",
+    "name_pt": "Ureia",
+    "synonyms": ["urea"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 60.06,
+    "loinc": "3091-6",
+    "plausible_low": 3,
+    "plausible_high": 400
+  },
+  {
+    "key": "bun",
+    "name_pt": "Azoto ureico (BUN)",
+    "synonyms": ["blood urea nitrogen", "azoto ureico"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": null,
+    "loinc": "3094-0",
+    "plausible_low": 1,
+    "plausible_high": 200
+  },
+  {
+    "key": "creatinina",
+    "name_pt": "Creatinina",
+    "synonyms": ["creatinina serica", "creatinine"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 113.12,
+    "loinc": "2160-0",
+    "plausible_low": 0.1,
+    "plausible_high": 20
+  },
+  {
+    "key": "tfg_estimada",
+    "name_pt": "Taxa de filtração glomerular estimada",
+    "synonyms": ["tfg", "egfr", "clearance da creatinina estimado"],
+    "canonical_unit": "mL/min/{1.73_m2}",
+    "display_unit": "mL/min/1.73m2",
+    "molar_mass": null,
+    "loinc": "62238-1",
+    "plausible_low": 2,
+    "plausible_high": 200
+  },
+  {
+    "key": "acido_urico",
+    "name_pt": "Ácido úrico",
+    "synonyms": ["uricemia", "uric acid"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 168.11,
+    "loinc": "3084-1",
+    "plausible_low": 0.5,
+    "plausible_high": 20
+  },
+  {
+    "key": "colesterol_total",
+    "name_pt": "Colesterol total",
+    "synonyms": ["colesterol", "total cholesterol"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 386.65,
+    "loinc": "2093-3",
+    "plausible_low": 50,
+    "plausible_high": 600
+  },
+  {
+    "key": "colesterol_ldl",
+    "name_pt": "Colesterol LDL",
+    "synonyms": ["ldl", "ldl colesterol", "ldl cholesterol"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 386.65,
+    "loinc": "13457-7",
+    "plausible_low": 1,
+    "plausible_high": 500
+  },
+  {
+    "key": "colesterol_hdl",
+    "name_pt": "Colesterol HDL",
+    "synonyms": ["hdl", "hdl colesterol", "hdl cholesterol"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 386.65,
+    "loinc": "2085-9",
+    "plausible_low": 5,
+    "plausible_high": 150
+  },
+  {
+    "key": "colesterol_nao_hdl",
+    "name_pt": "Colesterol não-HDL",
+    "synonyms": ["non hdl colesterol", "non-hdl cholesterol"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 386.65,
+    "loinc": "43396-1",
+    "plausible_low": 20,
+    "plausible_high": 500
+  },
+  {
+    "key": "trigliceridos",
+    "name_pt": "Triglicéridos",
+    "synonyms": ["triglycerides"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 885.43,
+    "loinc": "2571-8",
+    "plausible_low": 10,
+    "plausible_high": 10000
+  },
+  {
+    "key": "apolipoproteina_b",
+    "name_pt": "Apolipoproteína B",
+    "synonyms": ["apob", "apo b"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": null,
+    "loinc": "1884-6",
+    "plausible_low": 10,
+    "plausible_high": 300
+  },
+  {
+    "key": "apolipoproteina_a1",
+    "name_pt": "Apolipoproteína A1",
+    "synonyms": ["apoa1", "apo a1"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": null,
+    "loinc": "1869-7",
+    "plausible_low": 20,
+    "plausible_high": 400
+  },
+  {
+    "key": "lipoproteina_a",
+    "name_pt": "Lipoproteína(a)",
+    "synonyms": ["lp(a)", "lpa"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": null,
+    "loinc": "10835-7",
+    "plausible_low": 0,
+    "plausible_high": 500
+  },
+  {
+    "key": "tgo_ast",
+    "name_pt": "TGO (AST)",
+    "synonyms": ["tgo", "ast", "aspartato aminotransferase", "transaminase glutamo-oxalacetica"],
+    "canonical_unit": "U/L",
+    "display_unit": "U/L",
+    "molar_mass": null,
+    "loinc": "1920-8",
+    "plausible_low": 3,
+    "plausible_high": 20000
+  },
+  {
+    "key": "tgp_alt",
+    "name_pt": "TGP (ALT)",
+    "synonyms": ["tgp", "alt", "alanina aminotransferase", "transaminase glutamo-piruvica"],
+    "canonical_unit": "U/L",
+    "display_unit": "U/L",
+    "molar_mass": null,
+    "loinc": "1742-6",
+    "plausible_low": 3,
+    "plausible_high": 20000
+  },
+  {
+    "key": "ggt",
+    "name_pt": "Gama-GT (GGT)",
+    "synonyms": ["gama gt", "gama glutamil transferase", "gamma gt"],
+    "canonical_unit": "U/L",
+    "display_unit": "U/L",
+    "molar_mass": null,
+    "loinc": "2324-2",
+    "plausible_low": 1,
+    "plausible_high": 2000
+  },
+  {
+    "key": "fosfatase_alcalina",
+    "name_pt": "Fosfatase alcalina",
+    "synonyms": ["alp", "alkaline phosphatase"],
+    "canonical_unit": "U/L",
+    "display_unit": "U/L",
+    "molar_mass": null,
+    "loinc": "6768-6",
+    "plausible_low": 10,
+    "plausible_high": 1500
+  },
+  {
+    "key": "bilirrubina_total",
+    "name_pt": "Bilirrubina total",
+    "synonyms": ["bilirrubina", "total bilirubin"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 584.66,
+    "loinc": "1975-2",
+    "plausible_low": 0.05,
+    "plausible_high": 30
+  },
+  {
+    "key": "bilirrubina_direta",
+    "name_pt": "Bilirrubina direta",
+    "synonyms": ["bilirrubina conjugada", "direct bilirubin"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 584.66,
+    "loinc": "1968-7",
+    "plausible_low": 0,
+    "plausible_high": 20
+  },
+  {
+    "key": "ldh",
+    "name_pt": "Desidrogenase láctica (LDH)",
+    "synonyms": ["lactato desidrogenase", "ldh"],
+    "canonical_unit": "U/L",
+    "display_unit": "U/L",
+    "molar_mass": null,
+    "loinc": "2532-0",
+    "plausible_low": 50,
+    "plausible_high": 3000
+  },
+  {
+    "key": "ck",
+    "name_pt": "Creatina quinase (CK)",
+    "synonyms": ["cpk", "creatina cinase", "creatine kinase"],
+    "canonical_unit": "U/L",
+    "display_unit": "U/L",
+    "molar_mass": null,
+    "loinc": "2157-6",
+    "plausible_low": 5,
+    "plausible_high": 200000
+  },
+  {
+    "key": "amilase",
+    "name_pt": "Amilase",
+    "synonyms": ["amylase"],
+    "canonical_unit": "U/L",
+    "display_unit": "U/L",
+    "molar_mass": null,
+    "loinc": "1798-8",
+    "plausible_low": 5,
+    "plausible_high": 20000
+  },
+  {
+    "key": "lipase",
+    "name_pt": "Lipase",
+    "synonyms": [],
+    "canonical_unit": "U/L",
+    "display_unit": "U/L",
+    "molar_mass": null,
+    "loinc": "3040-3",
+    "plausible_low": 5,
+    "plausible_high": 20000
+  },
+  {
+    "key": "albumina",
+    "name_pt": "Albumina",
+    "synonyms": ["albumina serica", "albumin"],
+    "canonical_unit": "g/dL",
+    "display_unit": "g/dL",
+    "molar_mass": null,
+    "loinc": "1751-7",
+    "plausible_low": 1,
+    "plausible_high": 8
+  },
+  {
+    "key": "proteinas_totais",
+    "name_pt": "Proteínas totais",
+    "synonyms": ["proteinas", "total protein"],
+    "canonical_unit": "g/dL",
+    "display_unit": "g/dL",
+    "molar_mass": null,
+    "loinc": "2885-2",
+    "plausible_low": 2,
+    "plausible_high": 12
+  },
+  {
+    "key": "sodio",
+    "name_pt": "Sódio",
+    "synonyms": ["natremia", "sodium"],
+    "canonical_unit": "mmol/L",
+    "display_unit": "mmol/L",
+    "molar_mass": 22.99,
+    "loinc": "2951-2",
+    "plausible_low": 100,
+    "plausible_high": 180,
+    "special": [
+      {
+        "unit": "meq/L",
+        "scale": 1
+      }
+    ]
+  },
+  {
+    "key": "potassio",
+    "name_pt": "Potássio",
+    "synonyms": ["caliemia", "potassium"],
+    "canonical_unit": "mmol/L",
+    "display_unit": "mmol/L",
+    "molar_mass": 39.098,
+    "loinc": "2823-3",
+    "plausible_low": 1.5,
+    "plausible_high": 9,
+    "special": [
+      {
+        "unit": "meq/L",
+        "scale": 1
+      }
+    ]
+  },
+  {
+    "key": "cloro",
+    "name_pt": "Cloro",
+    "synonyms": ["cloretos", "chloride"],
+    "canonical_unit": "mmol/L",
+    "display_unit": "mmol/L",
+    "molar_mass": null,
+    "loinc": "2075-0",
+    "plausible_low": 70,
+    "plausible_high": 140,
+    "special": [
+      {
+        "unit": "meq/L",
+        "scale": 1
+      }
+    ]
+  },
+  {
+    "key": "bicarbonato",
+    "name_pt": "Bicarbonato",
+    "synonyms": ["hco3", "bicarbonate"],
+    "canonical_unit": "mmol/L",
+    "display_unit": "mmol/L",
+    "molar_mass": null,
+    "loinc": "1963-8",
+    "plausible_low": 5,
+    "plausible_high": 50,
+    "special": [
+      {
+        "unit": "meq/L",
+        "scale": 1
+      }
+    ]
+  },
+  {
+    "key": "calcio",
+    "name_pt": "Cálcio",
+    "synonyms": ["calcemia", "calcio total", "calcium"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 40.078,
+    "loinc": "17861-6",
+    "plausible_low": 4,
+    "plausible_high": 20
+  },
+  {
+    "key": "calcio_ionizado",
+    "name_pt": "Cálcio ionizado",
+    "synonyms": ["calcio livre", "ionized calcium"],
+    "canonical_unit": "mmol/L",
+    "display_unit": "mmol/L",
+    "molar_mass": 40.078,
+    "loinc": "1994-3",
+    "plausible_low": 0.4,
+    "plausible_high": 2.5
+  },
+  {
+    "key": "fosforo",
+    "name_pt": "Fósforo",
+    "synonyms": ["fosfato", "fosforemia", "phosphorus"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 30.974,
+    "loinc": "2777-1",
+    "plausible_low": 0.5,
+    "plausible_high": 15
+  },
+  {
+    "key": "magnesio_serico",
+    "name_pt": "Magnésio sérico",
+    "synonyms": ["magnesio", "magnesemia", "magnesium"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": 24.305,
+    "loinc": "19123-9",
+    "plausible_low": 0.5,
+    "plausible_high": 6
+  },
+  {
+    "key": "ferro",
+    "name_pt": "Ferro sérico",
+    "synonyms": ["ferro", "sideremia", "iron"],
+    "canonical_unit": "ug/dL",
+    "display_unit": "ug/dL",
+    "molar_mass": 55.845,
+    "loinc": "2498-4",
+    "plausible_low": 5,
+    "plausible_high": 500
+  },
+  {
+    "key": "ferritina",
+    "name_pt": "Ferritina",
+    "synonyms": ["ferritin"],
+    "canonical_unit": "ng/mL",
+    "display_unit": "ng/mL",
+    "molar_mass": null,
+    "loinc": "2276-4",
+    "plausible_low": 1,
+    "plausible_high": 10000
+  },
+  {
+    "key": "transferrina",
+    "name_pt": "Transferrina",
+    "synonyms": ["transferrin"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": null,
+    "loinc": "3034-6",
+    "plausible_low": 50,
+    "plausible_high": 600
+  },
+  {
+    "key": "tibc",
+    "name_pt": "Capacidade total de fixação do ferro (TIBC)",
+    "synonyms": ["tibc", "capacidade de fixacao do ferro", "total iron binding capacity"],
+    "canonical_unit": "ug/dL",
+    "display_unit": "ug/dL",
+    "molar_mass": 55.845,
+    "loinc": "2500-7",
+    "plausible_low": 100,
+    "plausible_high": 800
+  },
+  {
+    "key": "saturacao_transferrina",
+    "name_pt": "Saturação da transferrina",
+    "synonyms": ["ist", "indice de saturacao da transferrina", "transferrin saturation"],
+    "canonical_unit": "%",
+    "display_unit": "%",
+    "molar_mass": null,
+    "loinc": "2502-3",
+    "plausible_low": 1,
+    "plausible_high": 100,
+    "fraction": true
+  },
+  {
+    "key": "vitamina_d_25oh",
+    "name_pt": "Vitamina D 25-OH",
+    "synonyms": ["vitamina d", "25 hidroxivitamina d", "25-oh vitamina d", "25 oh vitamin d"],
+    "canonical_unit": "ng/mL",
+    "display_unit": "ng/mL",
+    "molar_mass": 400.64,
+    "loinc": null,
+    "plausible_low": 2,
+    "plausible_high": 200,
+    "special": [
+      {
+        "unit": "[IU]/mL",
+        "scale": 25
+      }
+    ]
+  },
+  {
+    "key": "vitamina_d_125oh",
+    "name_pt": "Vitamina D 1,25-OH",
+    "synonyms": ["1,25 dihidroxivitamina d", "calcitriol", "1 25 oh vitamina d"],
+    "canonical_unit": "pg/mL",
+    "display_unit": "pg/mL",
+    "molar_mass": 416.64,
+    "loinc": null,
+    "plausible_low": 3,
+    "plausible_high": 500
+  },
+  {
+    "key": "vitamina_b12",
+    "name_pt": "Vitamina B12",
+    "synonyms": ["cobalamina", "b12", "vitamin b12"],
+    "canonical_unit": "pg/mL",
+    "display_unit": "pg/mL",
+    "molar_mass": 1355.37,
+    "loinc": "2132-9",
+    "plausible_low": 50,
+    "plausible_high": 5000
+  },
+  {
+    "key": "folato",
+    "name_pt": "Folato (ácido fólico)",
+    "synonyms": ["acido folico", "vitamina b9", "folate"],
+    "canonical_unit": "ng/mL",
+    "display_unit": "ng/mL",
+    "molar_mass": 441.4,
+    "loinc": "2284-8",
+    "plausible_low": 0.5,
+    "plausible_high": 50
+  },
+  {
+    "key": "vitamina_a",
+    "name_pt": "Vitamina A (retinol)",
+    "synonyms": ["retinol", "vitamin a"],
+    "canonical_unit": "ug/dL",
+    "display_unit": "ug/dL",
+    "molar_mass": 286.45,
+    "loinc": "2923-1",
+    "plausible_low": 5,
+    "plausible_high": 200,
+    "special": [
+      {
+        "unit": "[IU]/dL",
+        "scale": 0.3
+      }
+    ]
+  },
+  {
+    "key": "zinco",
+    "name_pt": "Zinco",
+    "synonyms": ["zinc"],
+    "canonical_unit": "ug/dL",
+    "display_unit": "ug/dL",
+    "molar_mass": 65.38,
+    "loinc": "5763-8",
+    "plausible_low": 20,
+    "plausible_high": 400
+  },
+  {
+    "key": "homocisteina",
+    "name_pt": "Homocisteína",
+    "synonyms": ["homocysteine"],
+    "canonical_unit": "umol/L",
+    "display_unit": "umol/L",
+    "molar_mass": 135.18,
+    "loinc": "13965-9",
+    "plausible_low": 1,
+    "plausible_high": 100
+  },
+  {
+    "key": "tsh",
+    "name_pt": "TSH",
+    "synonyms": ["tirotropina", "hormona estimulante da tiroide", "thyroid stimulating hormone"],
+    "canonical_unit": "u[IU]/mL",
+    "display_unit": "uUI/mL",
+    "molar_mass": null,
+    "loinc": "3016-3",
+    "plausible_low": 0,
+    "plausible_high": 500
+  },
+  {
+    "key": "t4_livre",
+    "name_pt": "T4 livre",
+    "synonyms": ["tiroxina livre", "free t4", "ft4"],
+    "canonical_unit": "ng/dL",
+    "display_unit": "ng/dL",
+    "molar_mass": 776.87,
+    "loinc": "3024-7",
+    "plausible_low": 0.1,
+    "plausible_high": 10
+  },
+  {
+    "key": "t4_total",
+    "name_pt": "T4 total",
+    "synonyms": ["tiroxina total", "total t4"],
+    "canonical_unit": "ug/dL",
+    "display_unit": "ug/dL",
+    "molar_mass": 776.87,
+    "loinc": "3026-2",
+    "plausible_low": 0.5,
+    "plausible_high": 30
+  },
+  {
+    "key": "t3_livre",
+    "name_pt": "T3 livre",
+    "synonyms": ["triiodotironina livre", "free t3", "ft3"],
+    "canonical_unit": "pg/mL",
+    "display_unit": "pg/mL",
+    "molar_mass": 650.98,
+    "loinc": "3051-0",
+    "plausible_low": 0.3,
+    "plausible_high": 20
+  },
+  {
+    "key": "t3_total",
+    "name_pt": "T3 total",
+    "synonyms": ["triiodotironina total", "total t3"],
+    "canonical_unit": "ng/dL",
+    "display_unit": "ng/dL",
+    "molar_mass": 650.98,
+    "loinc": "3053-6",
+    "plausible_low": 10,
+    "plausible_high": 800
+  },
+  {
+    "key": "anti_tpo",
+    "name_pt": "Anticorpos anti-peroxidase tiroideia (anti-TPO)",
+    "synonyms": ["anti tpo", "anticorpos anti tpo"],
+    "canonical_unit": "[IU]/mL",
+    "display_unit": "UI/mL",
+    "molar_mass": null,
+    "loinc": "8099-4",
+    "plausible_low": 0,
+    "plausible_high": 5000
+  },
+  {
+    "key": "psa_total",
+    "name_pt": "PSA total",
+    "synonyms": ["psa", "antigenio especifico da prostata"],
+    "canonical_unit": "ng/mL",
+    "display_unit": "ng/mL",
+    "molar_mass": null,
+    "loinc": "2857-1",
+    "plausible_low": 0,
+    "plausible_high": 2000
+  },
+  {
+    "key": "psa_livre",
+    "name_pt": "PSA livre",
+    "synonyms": ["free psa"],
+    "canonical_unit": "ng/mL",
+    "display_unit": "ng/mL",
+    "molar_mass": null,
+    "loinc": "10886-0",
+    "plausible_low": 0,
+    "plausible_high": 200
+  },
+  {
+    "key": "crp",
+    "name_pt": "Proteína C reativa (PCR)",
+    "synonyms": ["pcr", "proteina c reativa", "c reactive protein"],
+    "canonical_unit": "mg/L",
+    "display_unit": "mg/L",
+    "molar_mass": null,
+    "loinc": "1988-5",
+    "plausible_low": 0,
+    "plausible_high": 500
+  },
+  {
+    "key": "hs_crp",
+    "name_pt": "Proteína C reativa ultrassensível (hs-CRP)",
+    "synonyms": [
+      "pcr ultrassensivel",
+      "pcr alta sensibilidade",
+      "proteina c reativa ultrassensivel",
+      "hs crp",
+      "high sensitivity crp"
+    ],
+    "canonical_unit": "mg/L",
+    "display_unit": "mg/L",
+    "molar_mass": null,
+    "loinc": "30522-7",
+    "plausible_low": 0,
+    "plausible_high": 300
+  },
+  {
+    "key": "vs",
+    "name_pt": "Velocidade de sedimentação (VS)",
+    "synonyms": ["esr", "velocidade de sedimentacao eritrocitaria", "vhs"],
+    "canonical_unit": "mm/h",
+    "display_unit": "mm/h",
+    "molar_mass": null,
+    "loinc": "4537-7",
+    "plausible_low": 0,
+    "plausible_high": 150
+  },
+  {
+    "key": "fibrinogenio",
+    "name_pt": "Fibrinogénio",
+    "synonyms": ["fibrinogen"],
+    "canonical_unit": "mg/dL",
+    "display_unit": "mg/dL",
+    "molar_mass": null,
+    "loinc": "3255-7",
+    "plausible_low": 50,
+    "plausible_high": 1500
+  },
+  {
+    "key": "inr",
+    "name_pt": "INR",
+    "synonyms": ["indice normalizado internacional"],
+    "canonical_unit": "1",
+    "display_unit": "1",
+    "molar_mass": null,
+    "loinc": "6301-6",
+    "plausible_low": 0.3,
+    "plausible_high": 20
+  },
+  {
+    "key": "tempo_protrombina",
+    "name_pt": "Tempo de protrombina",
+    "synonyms": ["prothrombin time"],
+    "canonical_unit": "s",
+    "display_unit": "s",
+    "molar_mass": null,
+    "loinc": "5902-2",
+    "plausible_low": 5,
+    "plausible_high": 120
+  },
+  {
+    "key": "aptt",
+    "name_pt": "Tempo de tromboplastina parcial ativada (aPTT)",
+    "synonyms": ["ttpa", "tca", "activated partial thromboplastin time"],
+    "canonical_unit": "s",
+    "display_unit": "s",
+    "molar_mass": null,
+    "loinc": "3173-2",
+    "plausible_low": 10,
+    "plausible_high": 200
+  },
+  {
+    "key": "insulina",
+    "name_pt": "Insulina",
+    "synonyms": ["insulina em jejum", "insulin"],
+    "canonical_unit": "u[IU]/mL",
+    "display_unit": "uUI/mL",
+    "molar_mass": null,
+    "loinc": "20448-7",
+    "plausible_low": 0.5,
+    "plausible_high": 500,
+    "special": [
+      {
+        "unit": "pmol/L",
+        "scale": 0.144
+      }
+    ]
+  },
+  {
+    "key": "testosterona_total",
+    "name_pt": "Testosterona total",
+    "synonyms": ["testosterona", "total testosterone"],
+    "canonical_unit": "ng/dL",
+    "display_unit": "ng/dL",
+    "molar_mass": 288.42,
+    "loinc": "2986-8",
+    "plausible_low": 0,
+    "plausible_high": 3000
+  },
+  {
+    "key": "testosterona_livre",
+    "name_pt": "Testosterona livre",
+    "synonyms": ["free testosterone"],
+    "canonical_unit": "pg/mL",
+    "display_unit": "pg/mL",
+    "molar_mass": 288.42,
+    "loinc": "2991-8",
+    "plausible_low": 0.1,
+    "plausible_high": 1000
+  },
+  {
+    "key": "shbg",
+    "name_pt": "Globulina de ligação às hormonas sexuais (SHBG)",
+    "synonyms": ["sex hormone binding globulin"],
+    "canonical_unit": "nmol/L",
+    "display_unit": "nmol/L",
+    "molar_mass": null,
+    "loinc": "13967-5",
+    "plausible_low": 1,
+    "plausible_high": 400
+  },
+  {
+    "key": "estradiol",
+    "name_pt": "Estradiol",
+    "synonyms": ["oestradiol"],
+    "canonical_unit": "pg/mL",
+    "display_unit": "pg/mL",
+    "molar_mass": 272.38,
+    "loinc": "2243-4",
+    "plausible_low": 2,
+    "plausible_high": 2000
+  },
+  {
+    "key": "progesterona",
+    "name_pt": "Progesterona",
+    "synonyms": ["progesterone"],
+    "canonical_unit": "ng/mL",
+    "display_unit": "ng/mL",
+    "molar_mass": 314.46,
+    "loinc": "2839-9",
+    "plausible_low": 0.05,
+    "plausible_high": 200
+  },
+  {
+    "key": "cortisol",
+    "name_pt": "Cortisol",
+    "synonyms": ["cortisol serico"],
+    "canonical_unit": "ug/dL",
+    "display_unit": "ug/dL",
+    "molar_mass": 362.46,
+    "loinc": "2143-6",
+    "plausible_low": 0.5,
+    "plausible_high": 80
+  },
+  {
+    "key": "dheas",
+    "name_pt": "Sulfato de desidroepiandrosterona (DHEA-S)",
+    "synonyms": ["dhea s", "dhea sulfato"],
+    "canonical_unit": "ug/dL",
+    "display_unit": "ug/dL",
+    "molar_mass": 368.49,
+    "loinc": "2191-5",
+    "plausible_low": 5,
+    "plausible_high": 1500
+  },
+  {
+    "key": "fsh",
+    "name_pt": "FSH",
+    "synonyms": ["hormona foliculo estimulante", "follicle stimulating hormone"],
+    "canonical_unit": "m[IU]/mL",
+    "display_unit": "mUI/mL",
+    "molar_mass": null,
+    "loinc": "15067-2",
+    "plausible_low": 0.1,
+    "plausible_high": 200
+  },
+  {
+    "key": "lh",
+    "name_pt": "LH",
+    "synonyms": ["hormona luteinizante", "luteinizing hormone"],
+    "canonical_unit": "m[IU]/mL",
+    "display_unit": "mUI/mL",
+    "molar_mass": null,
+    "loinc": "10501-5",
+    "plausible_low": 0.1,
+    "plausible_high": 200
+  },
+  {
+    "key": "prolactina",
+    "name_pt": "Prolactina",
+    "synonyms": ["prolactin", "prl"],
+    "canonical_unit": "ng/mL",
+    "display_unit": "ng/mL",
+    "molar_mass": null,
+    "loinc": "2842-3",
+    "plausible_low": 0.1,
+    "plausible_high": 5000
+  },
+  {
+    "key": "pth",
+    "name_pt": "Paratormona (PTH)",
+    "synonyms": ["hormona paratiroideia", "parathyroid hormone"],
+    "canonical_unit": "pg/mL",
+    "display_unit": "pg/mL",
+    "molar_mass": null,
+    "loinc": "2731-8",
+    "plausible_low": 2,
+    "plausible_high": 2000
+  },
+  {
+    "key": "igf1",
+    "name_pt": "IGF-1",
+    "synonyms": ["somatomedina c", "insulin like growth factor 1"],
+    "canonical_unit": "ng/mL",
+    "display_unit": "ng/mL",
+    "molar_mass": null,
+    "loinc": "2484-4",
+    "plausible_low": 10,
+    "plausible_high": 1000
+  },
+  {
+    "key": "nt_probnp",
+    "name_pt": "NT-proBNP",
+    "synonyms": ["nt pro bnp", "peptideo natriuretico"],
+    "canonical_unit": "pg/mL",
+    "display_unit": "pg/mL",
+    "molar_mass": null,
+    "loinc": "33762-6",
+    "plausible_low": 0,
+    "plausible_high": 70000
+  },
+  {
+    "key": "lactato",
+    "name_pt": "Lactato",
+    "synonyms": ["acido latico", "lactate"],
+    "canonical_unit": "mmol/L",
+    "display_unit": "mmol/L",
+    "molar_mass": 90.08,
+    "loinc": "2524-7",
+    "plausible_low": 0.1,
+    "plausible_high": 30
+  }
+]

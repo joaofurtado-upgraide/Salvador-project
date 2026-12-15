@@ -101,6 +101,8 @@ describe("catálogo de privilégios do hh_app", () => {
           .rows[0].ok;
       expect(await upd("sistema.audit_log")).toBe(false);
       expect(await upd("sistema.schema_migration")).toBe(false);
+      expect(await upd("factos.supplement_change")).toBe(false);
+      expect(await upd("factos.supplement_version")).toBe(true);
       expect(await upd("factos.profile")).toBe(true);
       const sel = await c.query(
         "select has_table_privilege('hh_app', 'sistema.schema_migration', 'SELECT') as ok",

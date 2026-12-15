@@ -56,7 +56,7 @@ describe("get_labs", () => {
       ref_high: 116,
       out_of_range: "high",
       collected_on: addDays(ANCORA, -14),
-      lab: "Unilabs",
+      lab: "Laboratório Exemplo",
       origin: "documento",
     });
     expect(ldl.document_id).toBeTruthy();
@@ -73,6 +73,10 @@ describe("get_labs", () => {
       [addDays(ANCORA, -80), 142, "high"],
       [addDays(ANCORA, -14), 131, "high"],
     ]);
+    // variação face à colheita anterior (mesma unidade), calculada no servidor
+    expect(s.labs.map((l: any) => l.variation_pct)).toEqual([null, -7.7]);
+    const ultimo = sc(await cliente.chamar("get_labs", { marker: "colesterol_ldl" }));
+    expect(ultimo.labs[0].variation_pct).toBe(-7.7);
     const filtrado = await cliente.chamar("get_labs", {
       marker: "colesterol_ldl",
       view: "history",
@@ -253,11 +257,11 @@ describe("get_supplement_changes: truncagem", () => {
       });
       const r = sc(await criarCliente(db.db).chamar("get_supplement_changes", {}));
       expect(r.truncated).toBe(true);
-      expect(r.count).toBe(500);
+      expect(r.count).toBe(250);
       const datas = r.changes.map((c: any) => c.effective_date);
       expect(datas).toEqual([...datas].sort());
-      expect(datas[0]).toBe(addDays("2020-01-01", 10));
-      expect(datas[499]).toBe(addDays("2020-01-01", 509));
+      expect(datas[0]).toBe(addDays("2020-01-01", 260));
+      expect(datas[249]).toBe(addDays("2020-01-01", 509));
     } finally {
       await db.pool.end();
     }

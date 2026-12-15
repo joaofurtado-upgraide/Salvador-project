@@ -12,6 +12,14 @@ export const jobRunInput = z.strictObject({
   started_at: z.iso.datetime(),
   duration_ms: z.number().int().min(0),
   error_code: z.string().max(100).optional(),
+  /** Só números (tokens, custo): nunca texto nem dados de saúde. */
+  details: z
+    .strictObject({
+      input_tokens: z.number().int().min(0),
+      output_tokens: z.number().int().min(0),
+      cost_usd: z.number().min(0).nullable(),
+    })
+    .optional(),
 });
 
 /** Regista uma execução já terminada. */
@@ -25,14 +33,22 @@ export function recordJobRun(db: Db, ctx: Ctx, input: z.input<typeof jobRunInput
       schema: jobRunInput,
       async run(tx, i) {
         await tx.query(
-          `insert into sistema.job_run (job, day, status, started_at, finished_at, duration_ms, error_code)
-           values ($1, $2, $3, $4, now(), $5, $6)`,
-          [i.job, i.day, i.status, i.started_at, i.duration_ms, i.error_code ?? null],
+          `insert into sistema.job_run (job, day, status, started_at, finished_at, duration_ms, error_code, details)
+           values ($1, $2, $3, $4, now(), $5, $6, $7::jsonb)`,
+          [
+            i.job,
+            i.day,
+            i.status,
+            i.started_at,
+            i.duration_ms,
+            i.error_code ?? null,
+            i.details ? JSON.stringify(i.details) : null,
+          ],
         );
         return {
           result: undefined,
           entityId: null,
-          fields: ["job", "day", "status", "started_at", "duration_ms", "error_code"],
+          fields: ["job", "day", "status", "started_at", "duration_ms", "error_code", "details"],
         };
       },
     },

@@ -6,7 +6,7 @@ import { runWrite } from "./audit.js";
 import { computeDue, type DueGroup } from "./due.js";
 import { loadDueState } from "./due-read.js";
 import { DomainError } from "./errors.js";
-import { lisbonDay } from "./time.js";
+import { lisbonDay, lisbonInstant } from "./time.js";
 import type { Ctx, Db } from "./types.js";
 import { agora } from "./types.js";
 
@@ -318,11 +318,6 @@ export function answerPrompt(db: Db, ctx: Ctx, input: unknown): Promise<AnswerPr
             [p.supplement_ids, p.day],
           )
         ).rows[0]?.m;
-        // Um repetido "não tomei" mantém a hora da primeira resposta (resposta idempotente).
-        const referencia =
-          recorded === 0 && p.answer === "not_taken" && p.answered_at
-            ? p.answered_at
-            : respondidoEm;
         if (atraso === undefined || atraso === null) {
           return {
             result: { message: "Fica para mais tarde.", next_reminder_at: null, ...base },
@@ -330,7 +325,6 @@ export function answerPrompt(db: Db, ctx: Ctx, input: unknown): Promise<AnswerPr
             fields: campos,
           };
         }
-        const proxima = new Date(referencia.getTime() + atraso * 60_000);
         // O Atalho corre de hora a hora, por isso o lembrete chega na primeira hora certa depois do atraso.
         const hora = Math.ceil(((p.issued_hour ?? 0) * 60 + atraso) / 60);
         return {
@@ -339,7 +333,8 @@ export function answerPrompt(db: Db, ctx: Ctx, input: unknown): Promise<AnswerPr
               hora < 24
                 ? `Fica para mais tarde. Volto a lembrar às ${hora}h.`
                 : "Fica para mais tarde. Hoje já não volto a lembrar.",
-            next_reminder_at: proxima.toISOString(),
+            // Coerente com a mensagem: a hora cheia do aviso, no dia local do aviso.
+            next_reminder_at: hora < 24 ? lisbonInstant(p.day, hora).toISOString() : null,
             ...base,
           },
           entityId: p.prompt_id,

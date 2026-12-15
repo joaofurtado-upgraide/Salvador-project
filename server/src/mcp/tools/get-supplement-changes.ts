@@ -9,7 +9,7 @@ export const getSupplementChangesTool = defineReadTool({
   description:
     "Histórico de mudanças de suplementos (início, dose, horário, forma, paragem, retoma) por data de efeito, " +
     "com o antes e o depois e uma frase curta em português (summary_pt). Filtra por intervalo e por suplemento. " +
-    "Máximo de 500 linhas.",
+    "Máximo de 250 linhas e 90 000 caracteres: se truncated for true, ficaram as mais recentes (reduzir o período).",
   phase: "demo",
   inputSchema: getSupplementChangesInput,
   outputSchema: z.object({

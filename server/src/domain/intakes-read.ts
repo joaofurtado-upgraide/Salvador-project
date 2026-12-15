@@ -29,6 +29,8 @@ export interface IntakesResult {
     blocks: Array<{
       key: string;
       label: string;
+      /** Hora do bloco (HH:MM, Lisboa). */
+      time: string;
       supplements: Array<{ name: string; status: IntakeStatus }>;
     }>;
   }>;
@@ -64,7 +66,7 @@ const ESPERADO = `
       from expected e
       full join ints i on i.supplement_id = e.sid and i.day = e.day and i.block = e.block
   ), linhas as (
-    select j.day, j.sid, s.name, j.block, b.label_pt, b.sort,
+    select j.day, j.sid, s.name, j.block, b.label_pt, b.sort, b.time,
            coalesce(j.status, 'pending') as status
       from j
       join factos.supplement s on s.id = j.sid
@@ -86,11 +88,12 @@ export async function getIntakes(
       day: string;
       block: string;
       label_pt: string;
+      time: string;
       name: string;
       status: IntakeStatus;
     }>(
       `${ESPERADO}
-       select day::text as day, block, label_pt, name, status from linhas
+       select day::text as day, block, label_pt, to_char(time, 'HH24:MI') as time, name, status from linhas
         order by day, sort, name`,
       params,
     ),
@@ -119,7 +122,7 @@ export async function getIntakes(
     }
     let b = d.blocks[d.blocks.length - 1];
     if (b?.key !== r.block) {
-      b = { key: r.block, label: r.label_pt, supplements: [] };
+      b = { key: r.block, label: r.label_pt, time: r.time, supplements: [] };
       d.blocks.push(b);
     }
     b.supplements.push({ name: r.name, status: r.status });

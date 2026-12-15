@@ -3,6 +3,7 @@ import {
   addDays,
   daysBetween,
   lisbonDay,
+  lisbonInstant,
   localClock,
   parseDeviceOffset,
 } from "../../src/domain/time.js";
@@ -11,6 +12,12 @@ describe("time", () => {
   it("lisbonDay usa a hora de Lisboa", () => {
     expect(lisbonDay(new Date("2026-07-01T23:30:00Z"))).toBe("2026-07-02");
     expect(lisbonDay(new Date("2026-12-01T23:30:00Z"))).toBe("2026-12-01");
+  });
+  it("lisbonInstant: hora cheia de Lisboa, também com a mudança de hora", () => {
+    expect(lisbonInstant("2026-12-14", 19).toISOString()).toBe("2026-12-14T19:00:00.000Z");
+    expect(lisbonInstant("2026-07-01", 15).toISOString()).toBe("2026-07-01T14:00:00.000Z");
+    expect(lisbonInstant("2026-03-29", 3).toISOString()).toBe("2026-03-29T02:00:00.000Z");
+    expect(lisbonInstant("2026-10-25", 15).toISOString()).toBe("2026-10-25T15:00:00.000Z");
   });
   it("addDays e daysBetween", () => {
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");

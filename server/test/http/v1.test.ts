@@ -295,7 +295,7 @@ describe("POST /v1/intake", () => {
       ok: true,
       recorded: 1,
       replayed: false,
-      next_reminder_at: "2026-12-14T19:05:00.000Z",
+      next_reminder_at: "2026-12-14T19:00:00.000Z",
       message: "Fica para mais tarde. Volto a lembrar às 19h.",
     });
     for (const hora of [14, 15, 16, 17, 18]) {
@@ -416,5 +416,22 @@ describe("source=manual e mudança de bloco", () => {
     expect(
       amanha.body.prompts.find((p: { block: string }) => p.block === "almoco")?.message,
     ).toContain("Magnésio");
+  });
+
+  it("aviso automático cujo atraso passa a meia-noite: sem próximo lembrete, como diz a mensagem", async () => {
+    await addSupplement(h.db, ctx, {
+      name: "Vitamina K",
+      dose: "1",
+      block: "noite",
+      started_on: "2026-12-01",
+      reminder_delay_min: 720,
+    });
+    agora = new Date("2026-12-16T23:00:04Z");
+    const a = await v1("/v1/due");
+    const id = a.body.prompts.find((p: { block: string }) => p.block === "noite").prompt_id;
+    agora = new Date("2026-12-16T23:07:00Z");
+    const r = await v1("/v1/intake", { body: { prompt_id: id, answer: "not_taken" } });
+    expect(r.body.next_reminder_at).toBeNull();
+    expect(r.body.message).toBe("Fica para mais tarde. Hoje já não volto a lembrar.");
   });
 });

@@ -10,6 +10,7 @@ export const ALLOWED_LOG_KEYS = [
   "job",
   "result",
   "count",
+  "cost_usd",
   "error_code",
   "request_id",
   "migration",

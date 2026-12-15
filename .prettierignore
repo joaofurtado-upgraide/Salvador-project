@@ -5,3 +5,5 @@ dist
 coverage
 node_modules
 .superpowers
+artifact/data/dataset.json
+artifact/index.html

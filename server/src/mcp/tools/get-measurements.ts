@@ -14,7 +14,7 @@ export const getMeasurementsTool = defineReadTool({
     "Medições registadas pelo utilizador (tensão arterial, peso, glicemia, temperatura corporal, frequência cardíaca) " +
     "de um tipo, por ordem cronológica, com a média de cada campo numérico no período (omissão: últimos 30 dias). " +
     "Não inclui medições substituídas. Unidades: mmHg, kg, mg/dL, °C, bpm (o sufixo do campo diz a unidade). " +
-    "Máximo de 500 linhas.",
+    "Máximo de 300 linhas e 90 000 caracteres: se truncated for true, ficaram as mais recentes (reduzir o período).",
   phase: "demo",
   inputSchema: getMeasurementsInput,
   outputSchema: z.object({

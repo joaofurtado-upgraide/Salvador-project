@@ -12,14 +12,16 @@ export const getLabsTool = defineReadTool({
     "Marcadores de análises clínicas confirmados pelo utilizador (documentos pendentes nunca aparecem). " +
     "view=latest devolve o valor mais recente de cada marcador; view=history devolve todos, por marcador e data. " +
     "Cada linha traz valor, unidade original, valor convertido, referência, se está fora da referência " +
-    "(out_of_range: low ou high, calculado no servidor), data de colheita, laboratório e documento de origem. " +
-    "Apresenta factos, sem diagnosticar.",
+    "(out_of_range: low ou high, calculado no servidor; ref_status: low, normal, high ou unknown se não há referência numérica, só face ao laboratório), data de colheita, laboratório, documento de origem e variation_pct (variação em % face à colheita anterior do mesmo marcador na mesma unidade, calculada no servidor). " +
+    "Apresenta factos, sem diagnosticar. Se truncated for true, só vieram as colheitas mais recentes " +
+    "que cabem na resposta: pedir por marker ou por from/to.",
   phase: "demo",
   inputSchema: getLabsInput,
   outputSchema: z.object({
     view: z.enum(["latest", "history"]),
     count: z.number(),
     out_of_range_count: z.number(),
+    truncated: z.boolean(),
     labs: z.array(
       z.object({
         marker: z.string(),
@@ -32,10 +34,12 @@ export const getLabsTool = defineReadTool({
         ref_high: nulo(z.number()),
         ref_text: nulo(z.string()),
         out_of_range: nulo(z.enum(["low", "high"])),
+        ref_status: z.enum(["low", "normal", "high", "unknown"]),
         collected_on: z.string(),
         lab: nulo(z.string()),
         document_id: z.string(),
         origin: z.string(),
+        variation_pct: nulo(z.number()),
       }),
     ),
   }),

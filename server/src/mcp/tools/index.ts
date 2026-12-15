@@ -2,6 +2,9 @@ import type { DefinedTool } from "../registry.js";
 import { addMeasurement } from "./add-measurement.js";
 import { addNoteTool } from "./add-note.js";
 import { addSupplementTool } from "./add-supplement.js";
+import { confirmDocumentTool } from "./confirm-document.js";
+import { getDocumentLinkTool } from "./get-document-link.js";
+import { getDocumentTool } from "./get-document.js";
 import { getDailyInsightTool } from "./get-daily-insight.js";
 import { getIntakesTool } from "./get-intakes.js";
 import { getLabsTool } from "./get-labs.js";
@@ -11,17 +14,24 @@ import { getProfileTool } from "./get-profile.js";
 import { getStatusTool } from "./get-status.js";
 import { getSupplementChangesTool } from "./get-supplement-changes.js";
 import { getSupplementsTool } from "./get-supplements.js";
+import { getTodayTool } from "./get-today.js";
 import { logIntakeTool } from "./log-intake.js";
+import { listDocumentsTool } from "./list-documents.js";
 import { listMetrics } from "./list-metrics.js";
+import { rejectDocumentTool } from "./reject-document.js";
+import { searchArchiveTool } from "./search-archive.js";
 import { setBlockTimeTool } from "./set-block-time.js";
+import { setTodayMetricsTool } from "./set-today-metrics.js";
 import { stopSupplementTool } from "./stop-supplement.js";
 import { updateProfileTool } from "./update-profile.js";
 import { updateSupplementTool } from "./update-supplement.js";
+import { uploadDocumentTool } from "./upload-document.js";
 
 export const TOOLS: readonly DefinedTool[] = [
   listMetrics,
   getMetricsTool,
   getDailyInsightTool,
+  getTodayTool,
   getMeasurementsTool,
   getLabsTool,
   getSupplementsTool,
@@ -29,12 +39,20 @@ export const TOOLS: readonly DefinedTool[] = [
   getIntakesTool,
   getProfileTool,
   getStatusTool,
+  searchArchiveTool,
+  listDocumentsTool,
+  getDocumentTool,
+  getDocumentLinkTool,
   addMeasurement,
   addSupplementTool,
   updateSupplementTool,
   stopSupplementTool,
   setBlockTimeTool,
+  setTodayMetricsTool,
   logIntakeTool,
   addNoteTool,
   updateProfileTool,
+  uploadDocumentTool,
+  confirmDocumentTool,
+  rejectDocumentTool,
 ];

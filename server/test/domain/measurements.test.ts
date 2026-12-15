@@ -254,7 +254,7 @@ describe("recordMeasurement", () => {
         measured_at: new Date("2026-12-14T09:12:00Z"),
         origin: "voz",
       }),
-    ).toBe("Peso 80.5 kg, registado a 14/12/2026 às 09:12 (origem: voz).");
+    ).toBe("Peso 80,5 kg, registado a 14/12/2026 às 09:12 (origem: voz).");
     expect(
       measurementConfirmationPt({
         type: "body_temperature",
@@ -262,7 +262,21 @@ describe("recordMeasurement", () => {
         measured_at: new Date("2026-12-14T09:12:00Z"),
         origin: "voz",
       }),
-    ).toBe("Temperatura corporal 36.6 °C, registada a 14/12/2026 às 09:12 (origem: voz).");
+    ).toBe("Temperatura corporal 36,6 °C, registada a 14/12/2026 às 09:12 (origem: voz).");
+  });
+
+  it("measurementConfirmationPt: cmHg acrescenta o que foi dito, com vírgula decimal", () => {
+    expect(
+      measurementConfirmationPt({
+        type: "blood_pressure",
+        values: { systolic_mmhg: 140, diastolic_mmhg: 85, pulse_bpm: 58 },
+        original: { unit: "cmHg", systolic: 14, diastolic: 8.5 },
+        measured_at: new Date("2026-12-14T09:12:00Z"),
+        origin: "voz",
+      }),
+    ).toBe(
+      "Tensão 140/85 mmHg (dito: 14/8,5 cmHg), pulso 58, registada a 14/12/2026 às 09:12 (origem: voz).",
+    );
   });
 
   it("audita só nomes de campos, incluindo original quando há conversão", async () => {

@@ -1,4 +1,4 @@
-// Documentos fictícios: 2 análises (Unilabs fictício) e 1 relatório de cardiologia em inglês.
+// Documentos fictícios: 2 análises (Laboratório Exemplo) e 1 relatório de cardiologia em inglês.
 
 import { createHash } from "node:crypto";
 import { addDays } from "./dates.js";
@@ -166,7 +166,7 @@ export function buildDocuments(rng: Rng, anchor: string): SeedDocument[] {
     d1,
     {
       doc_date: d1,
-      lab: "Unilabs",
+      lab: "Laboratório Exemplo",
       doc_type: "analises",
       markers: analise(r, d1, FORA_ANTIGA, false),
     },
@@ -178,7 +178,7 @@ export function buildDocuments(rng: Rng, anchor: string): SeedDocument[] {
     d2,
     {
       doc_date: d2,
-      lab: "Unilabs",
+      lab: "Laboratório Exemplo",
       doc_type: "analises",
       markers: analise(r, d2, FORA_RECENTE, true),
     },
@@ -204,7 +204,7 @@ export function buildDocuments(rng: Rng, anchor: string): SeedDocument[] {
     {
       doc_date: d3,
       lab: null,
-      doc_type: "cardiology_report",
+      doc_type: "relatorio_medico",
       markers: [
         {
           marker: "hs_crp",

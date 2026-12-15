@@ -25,7 +25,24 @@ export default async function setup(project: GlobalSetupProject): Promise<() => 
   let adminUrl = process.env["TEST_DATABASE_URL"];
   if (!adminUrl) {
     container = await new PostgreSqlContainer("pgvector/pgvector:pg17")
-      .withCommand(["postgres", "-c", "max_connections=300"])
+      // Base descartável: sem fsync/WAL pesado, para os CREATE DATABASE em paralelo
+      // não bloquearem o servidor (era isso que fazia as ligações expirarem/serem
+      // repostas, ECONNRESET, nas execuções completas).
+      .withCommand([
+        "postgres",
+        "-c",
+        "max_connections=300",
+        "-c",
+        "fsync=off",
+        "-c",
+        "synchronous_commit=off",
+        "-c",
+        "full_page_writes=off",
+        "-c",
+        "checkpoint_timeout=1h",
+        "-c",
+        "max_wal_size=4GB",
+      ])
       .start();
     adminUrl = container.getConnectionUri();
   }

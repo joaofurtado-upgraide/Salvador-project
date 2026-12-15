@@ -5,7 +5,9 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import { Hono, type Context } from "hono";
 import type { Config } from "../config.js";
 import type { Db } from "../db/db.js";
+import type { OnDocumentStored } from "../domain/originals.js";
 import { errorCode, log } from "../log.js";
+import type { OriginalStore } from "../store/original-store.js";
 import { createMcpServer } from "../mcp/server.js";
 import { TOOLS } from "../mcp/tools/index.js";
 import {
@@ -28,9 +30,14 @@ export interface AppDeps {
   tokenLimiter?: TokenRateLimiter;
   /** Relógio injetável nas ferramentas (testes). */
   now?: () => Date;
+  /** Armazenamento dos originais: construído uma vez (o driver Drive serializa por instância). */
+  store?: OriginalStore;
+  /** Gancho "documento guardado"; a leitura (D4) liga-se aqui. */
+  onDocumentStored?: OnDocumentStored;
 }
 
 const HEALTH_TIMEOUT_MS = 2_000;
+const MAX_MCP_BODY_BYTES = 24 * 1024 * 1024;
 
 /** Anfitriões aceites em /mcp: PUBLIC_HOSTNAMES e, fora de produção, localhost. */
 export function allowedHostnames(config: Config): string[] {
@@ -60,6 +67,31 @@ function clientIp(c: Context): string {
   }
 }
 
+const MAX_LOG_PARSE_BYTES = 64 * 1024;
+const PREFIX_CHARS = 4 * 1024;
+const METODO_NO_PREFIXO = /"method"\s*:\s*"([a-z_/]{1,64})"/;
+
+/** Lê no máximo MAX_LOG_PARSE_BYTES + 1 bytes de uma cópia do corpo (sem esperar pelo resto). */
+async function lerPrefixo(req: Request): Promise<{ texto: string; completo: boolean }> {
+  const reader = req.clone().body?.getReader();
+  if (!reader) return { texto: "", completo: true };
+  const partes: Uint8Array[] = [];
+  let lidos = 0;
+  let completo = false;
+  while (lidos <= MAX_LOG_PARSE_BYTES) {
+    const { done, value } = await reader.read();
+    if (done) {
+      completo = true;
+      break;
+    }
+    partes.push(value);
+    lidos += value.byteLength;
+  }
+  // Sem await: o cancelamento de um ramo de um tee só resolve quando o outro ramo também acaba.
+  void reader.cancel().catch(() => undefined);
+  return { texto: Buffer.concat(partes).toString("utf8"), completo };
+}
+
 const METODO_VALIDO = /^[a-z_/]+$/;
 const ERA_VALIDA = /^[0-9A-Za-z._-]{1,32}$/;
 
@@ -75,12 +107,18 @@ async function logMcpRequest(req: Request): Promise<void> {
   let method = "invalid";
   let count: number | undefined;
   try {
-    const corpo: unknown = JSON.parse(await req.clone().text());
-    if (Array.isArray(corpo)) {
-      count = corpo.length;
-      method = metodoSeguro((corpo[0] as { method?: unknown } | undefined)?.method);
+    const { texto, completo } = await lerPrefixo(req);
+    if (completo) {
+      const corpo: unknown = JSON.parse(texto);
+      if (Array.isArray(corpo)) {
+        count = corpo.length;
+        method = metodoSeguro((corpo[0] as { method?: unknown } | undefined)?.method);
+      } else {
+        method = metodoSeguro((corpo as { method?: unknown } | null)?.method);
+      }
     } else {
-      method = metodoSeguro((corpo as { method?: unknown } | null)?.method);
+      // Corpo grande (upload): só o início, o `method` vem antes dos parâmetros.
+      method = metodoSeguro(METODO_NO_PREFIXO.exec(texto.slice(0, PREFIX_CHARS))?.[1]);
     }
   } catch {
     // corpo ilegível: fica 'invalid'
@@ -106,13 +144,23 @@ export function createApp(deps: AppDeps): Hono {
       tokens: deps.tokenLimiter ?? createTokenRateLimiter(),
       clientIp,
       now: deps.now,
+      store: deps.store,
+      onDocumentStored: deps.onDocumentStored,
     }),
   );
 
   const mcp = createMcpHandler(
-    () => createMcpServer({ db, ...(deps.now ? { now: deps.now } : {}) }),
+    () =>
+      createMcpServer({
+        db,
+        store: deps.store,
+        onDocumentStored: deps.onDocumentStored,
+        ...(deps.now ? { now: deps.now } : {}),
+      }),
     {
       logger: {},
+      // upload_document leva até 16 MiB em base64 (cerca de 21,4 MiB) dentro do JSON-RPC.
+      maxRequestBodySize: MAX_MCP_BODY_BYTES,
       onerror: (e) => log.warn("mcp.error", { error_code: e.name }),
     },
   );
@@ -157,6 +205,10 @@ export function createApp(deps: AppDeps): Hono {
       return bloqueado
         ? c.json({ error: "too_many_requests" }, 429)
         : c.json({ error: "unauthorized" }, 401);
+    }
+    const tamanho = Number(c.req.header("content-length") ?? 0);
+    if (tamanho > MAX_MCP_BODY_BYTES) {
+      return c.json({ error: "payload_too_large" }, 413);
     }
     await logMcpRequest(c.req.raw);
     return mcp.fetch(c.req.raw);

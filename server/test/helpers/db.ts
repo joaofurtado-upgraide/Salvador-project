@@ -12,9 +12,24 @@ export interface TestDatabase {
   drop: () => Promise<void>;
 }
 
+/** Liga com repetições: o port-forward do Docker pode repor ligações em rajadas. */
+export async function connectWithRetry(url: string, tentativas = 5): Promise<pg.Client> {
+  for (let i = 1; ; i++) {
+    const client = new pg.Client({ connectionString: url });
+    try {
+      await client.connect();
+      return client;
+    } catch (e) {
+      await client.end().catch(() => undefined);
+      const code = (e as NodeJS.ErrnoException).code;
+      if (i >= tentativas || (code !== "ECONNRESET" && code !== "ECONNREFUSED")) throw e;
+      await new Promise((r) => setTimeout(r, 200 * i));
+    }
+  }
+}
+
 async function withAdmin<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
-  const admin = new pg.Client({ connectionString: inject("adminUrl") });
-  await admin.connect();
+  const admin = await connectWithRetry(inject("adminUrl"));
   try {
     return await fn(admin);
   } finally {
@@ -59,8 +74,7 @@ export async function createEmptyDatabase(): Promise<TestDatabase> {
 
 /** Liga, corre a função e fecha a ligação. */
 export async function withClient<T>(url: string, fn: (c: pg.Client) => Promise<T>): Promise<T> {
-  const client = new pg.Client({ connectionString: url });
-  await client.connect();
+  const client = await connectWithRetry(url);
   try {
     return await fn(client);
   } finally {

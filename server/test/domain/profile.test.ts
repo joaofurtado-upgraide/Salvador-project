@@ -118,7 +118,7 @@ describe("updateProfile", () => {
   it("acrescenta medicação (origem voz) e pára-a sem apagar", async () => {
     const r = await updateProfile(h.db, ctx, {
       medication_add: [
-        { name: "Ramipril", dose: "5 mg", schedule: "manhã", started_on: "2026-01-10" },
+        { name: "Fictiprilo", dose: "5 mg", schedule: "manhã", started_on: "2026-01-10" },
       ],
     });
     expect(r.changed).toBe(true);
@@ -129,7 +129,7 @@ describe("updateProfile", () => {
       [id],
     );
     expect(m.rows[0]).toEqual({
-      name: "Ramipril",
+      name: "Fictiprilo",
       dose: "5 mg",
       schedule: "manhã",
       started_on: "2026-01-10",
@@ -141,7 +141,7 @@ describe("updateProfile", () => {
       medication_stop: [{ id, stopped_on: "2026-12-10" }],
     });
     expect(p.changed).toBe(true);
-    expect(p.medication_stopped).toEqual([{ id, name: "Ramipril", stopped_on: "2026-12-10" }]);
+    expect(p.medication_stopped).toEqual([{ id, name: "Fictiprilo", stopped_on: "2026-12-10" }]);
     expect(await contar(h.db, "factos.medication")).toBe(1);
   });
 
@@ -182,5 +182,43 @@ describe("updateProfile", () => {
     expect((await erroDe(updateProfile(h.db, ctx, { birth_date: "1960-13-45" }))).code).toBe(
       "VALIDATION",
     );
+  });
+});
+
+describe("updateProfile: medication_add idempotente", () => {
+  it("repetir a mesma medicação ativa (nome normalizado) não duplica e avisa no resumo", async () => {
+    const base = { name: "Quimiprilo", dose: "5 mg", schedule: "de manhã" };
+    const a = await updateProfile(h.db, ctx, { medication_add: [base] });
+    expect(a.medication_added).toHaveLength(1);
+    const b = await updateProfile(h.db, ctx, {
+      medication_add: [
+        { ...base, name: "  QUIMIPRILO " },
+        { ...base, name: "Químiprilo" },
+      ],
+    });
+    expect(b.changed).toBe(false);
+    expect(b.medication_added).toEqual([]);
+    expect(b.summary_pt).toContain("já estava na medicação ativa");
+    const n = await h.db.query<{ n: string }>(
+      "select count(*)::text as n from factos.medication where lower(name) like 'quimiprilo%'",
+    );
+    expect(n.rows[0]?.n).toBe("1");
+  });
+
+  it("duplicados no mesmo pedido só entram uma vez; depois de parada pode voltar a acrescentar", async () => {
+    const base = { dose: "10 mg", schedule: "à noite" };
+    const a = await updateProfile(h.db, ctx, {
+      medication_add: [
+        { name: "Atorvastatina", ...base },
+        { name: "atorvastatina", ...base },
+      ],
+    });
+    expect(a.medication_added).toHaveLength(1);
+    const id = (a.medication_added[0] as { id: string }).id;
+    await updateProfile(h.db, ctx, { medication_stop: [{ id }] });
+    const c = await updateProfile(h.db, ctx, {
+      medication_add: [{ name: "Atorvastatina", ...base }],
+    });
+    expect(c.medication_added).toHaveLength(1);
   });
 });

@@ -6,8 +6,21 @@ import { novaChave, novoTokenAtalhos } from "../helpers/mcp.js";
 
 const { sha256 } = novaChave();
 const atalhos = novoTokenAtalhos().sha256;
+const armazenamento = {
+  ORIGINAL_STORE: "s3",
+  S3_ENDPOINT: "http://localhost:9000",
+  S3_BUCKET: "b",
+  S3_REGION: "eu",
+  S3_ACCESS_KEY_ID: "k",
+  S3_SECRET_ACCESS_KEY: "s",
+};
 const cfg = (env: Record<string, string>) =>
-  loadConfig({ MCP_API_KEY_SHA256: sha256, SHORTCUTS_TOKEN_SHA256: atalhos, ...env });
+  loadConfig({
+    MCP_API_KEY_SHA256: sha256,
+    SHORTCUTS_TOKEN_SHA256: atalhos,
+    ...armazenamento,
+    ...env,
+  });
 
 describe("assertServiceConfig", () => {
   it("em development/test aceita sem PUBLIC_HOSTNAMES", () => {
@@ -24,6 +37,21 @@ describe("assertServiceConfig", () => {
       expect(() =>
         assertServiceConfig(cfg({ NODE_ENV, PUBLIC_HOSTNAMES: "hub.exemplo.pt" })),
       ).not.toThrow();
+    }
+  });
+
+  it("em staging/production recusa sem armazenamento de originais, a nomear a variável", () => {
+    for (const NODE_ENV of ["staging", "production"]) {
+      expect(() =>
+        assertServiceConfig(
+          loadConfig({
+            NODE_ENV,
+            MCP_API_KEY_SHA256: sha256,
+            SHORTCUTS_TOKEN_SHA256: atalhos,
+            PUBLIC_HOSTNAMES: "hub.exemplo.pt",
+          }),
+        ),
+      ).toThrow(/ORIGINAL_STORE/);
     }
   });
 
@@ -62,6 +90,20 @@ describe("assertServiceConfig", () => {
         }),
       ),
     ).not.toThrow();
+  });
+
+  it("recusa o arranque se a chave do MCP e o token dos Atalhos partilham um hash", () => {
+    for (const NODE_ENV of ["development", "staging"]) {
+      expect(() =>
+        assertServiceConfig(
+          cfg({
+            NODE_ENV,
+            PUBLIC_HOSTNAMES: "hub.exemplo.pt",
+            SHORTCUTS_TOKEN_SHA256: `${atalhos},${sha256}`,
+          }),
+        ),
+      ).toThrow(/em comum/);
+    }
   });
 
   it("normaliza os anfitriões para minúsculas e sem espaços", () => {

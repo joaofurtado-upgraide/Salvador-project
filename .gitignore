@@ -12,3 +12,6 @@ dist/
 coverage/
 *.log
 !.env.example
+
+# PDFs fictícios gerados por seed:lab-pdf (teste ao vivo)
+server/.tmp/

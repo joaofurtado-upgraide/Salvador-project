@@ -12,6 +12,8 @@ export interface MetricDef {
   sources: readonly Brand[];
   default_source: DefaultSource;
   today_card: boolean;
+  /** Já é um desvio face ao normal (perto de 0): a variação em % não faz sentido, usa-se a diferença. */
+  deviation?: boolean;
   /** Nota para o Claude (por exemplo, mostrar por marca). */
   note_pt?: string;
 }
@@ -72,7 +74,7 @@ export const METRICS_CATALOG: readonly MetricDef[] = [
   fisica("sono_eficiencia", "Eficiência do sono", "%"),
   fisica("freq_respiratoria", "Frequência respiratória", "respirações/min"),
   fisica("spo2", "Saturação de oxigénio (SpO2)", "%"),
-  fisica("temperatura_desvio", "Desvio da temperatura", "°C face ao normal"),
+  fisica("temperatura_desvio", "Desvio da temperatura", "°C face ao normal", { deviation: true }),
   fisica("temperatura_pele_whoop", "Temperatura da pele (Whoop)", "°C", {
     sources: SO_WHOOP,
     default_source: "whoop",

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Db } from "../db/db.js";
 import { runWrite } from "./audit.js";
-import type { Ctx } from "./types.js";
+import { agora, type Ctx } from "./types.js";
 
 export const saveNoteInput = z.strictObject({
   text: z
@@ -48,15 +48,22 @@ export function saveNote(db: Db, ctx: Ctx, input: unknown): Promise<SavedNote> {
       schema: saveNoteInput,
       async run(tx, i) {
         const n = await tx.query<SavedNote>(
-          `insert into arquivo.note (text, topic, doctor_id, sources) values ($1, $2, $3, $4::jsonb)
+          `insert into arquivo.note (text, topic, doctor_id, sources, created_at)
+           values ($1, $2, $3, $4::jsonb, $5)
            returning id, created_at, topic, sources`,
-          [i.text, i.topic ?? null, i.doctor_id ?? null, JSON.stringify(i.sources ?? [])],
+          [
+            i.text,
+            i.topic ?? null,
+            i.doctor_id ?? null,
+            JSON.stringify(i.sources ?? []),
+            agora(ctx),
+          ],
         );
         const nota = n.rows[0] as SavedNote;
         await tx.query(
-          `insert into arquivo.archive_text (note_id, language, title, body)
-           values ($1, 'pt', $2, $3)`,
-          [nota.id, i.topic ?? i.text.slice(0, 60), i.text],
+          `insert into arquivo.archive_text (note_id, language, title, body, created_at)
+           values ($1, 'pt', $2, $3, $4)`,
+          [nota.id, i.topic ?? i.text.slice(0, 60), i.text, agora(ctx)],
         );
         return {
           result: nota,

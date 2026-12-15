@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import pg from "pg";
-import { createPool } from "../../src/db/pool.js";
+import { RetryingPool } from "./retrying-pool.js";
 import { createDb, type Db } from "../../src/db/db.js";
 import type { Ctx } from "../../src/domain/types.js";
 
@@ -9,7 +9,7 @@ export const ctx: Ctx = { channel: "mcp", now: AGORA };
 
 /** Db da aplicação (hh_app), para exercitar as permissões reais. */
 export function openAppDb(appUrl: string): { db: Db; pool: pg.Pool } {
-  const pool = createPool(appUrl, 4);
+  const pool = new RetryingPool({ connectionString: appUrl, max: 4 });
   return { db: createDb(pool), pool };
 }
 

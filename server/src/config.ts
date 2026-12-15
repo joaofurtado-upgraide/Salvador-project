@@ -18,6 +18,29 @@ const esquema = z.object({
   SHORTCUTS_TOKEN_SHA256: z.string().min(1).optional(),
   // Nomes de anfitrião públicos aceites em /mcp (proteção contra DNS rebinding), separados por vírgula.
   PUBLIC_HOSTNAMES: z.string().optional(),
+  // Onde ficam os originais (PDF, fotografias): Drive partilhado, bucket S3 ou memória (só testes/desenvolvimento).
+  // Opcional aqui; obrigatório em staging e production (verificado no arranque do serviço api).
+  ORIGINAL_STORE: z.enum(["drive", "s3", "memory"]).optional(),
+  // Driver drive: JSON da conta de serviço (em claro ou em base64), Drive partilhado e, em produção,
+  // o utilizador a representar (delegação ao nível do domínio).
+  GOOGLE_SERVICE_ACCOUNT_JSON: z.string().min(1).optional(),
+  DRIVE_SHARED_DRIVE_ID: z.string().min(1).optional(),
+  DRIVE_IMPERSONATE: z.string().min(1).optional(),
+  // Driver s3: bucket (o do Railway, ou compatível com S3).
+  S3_ENDPOINT: z.string().min(1).optional(),
+  S3_BUCKET: z.string().min(1).optional(),
+  S3_REGION: z.string().min(1).optional(),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  // Leitura de documentos (D4) e frase do dia: chave da API da Anthropic (opcional; sem ela a leitura fica por configurar).
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  // Modelo que lê os documentos (ADR 0005).
+  LLM_MODEL_READ: z.string().min(1).optional(),
+  // Modelo da frase do dia (omissão claude-opus-5-5, em llm/index.ts).
+  LLM_MODEL_INSIGHT: z.string().min(1).optional(),
+  // Preço por milhão de tokens (USD), para modelos fora da tabela de llm/pricing.ts ou para a sobrepor.
+  LLM_PRICE_INPUT_USD_PER_MTOK: z.coerce.number().positive().optional(),
+  LLM_PRICE_OUTPUT_USD_PER_MTOK: z.coerce.number().positive().optional(),
 });
 
 export type Config = Readonly<z.infer<typeof esquema>>;

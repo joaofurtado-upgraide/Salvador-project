@@ -50,9 +50,13 @@ const WRITE_TOOLS = [
   "update_supplement",
   "stop_supplement",
   "set_block_time",
+  "set_today_metrics",
   "log_intake",
   "add_note",
   "update_profile",
+  "upload_document",
+  "confirm_document",
+  "reject_document",
 ];
 
 describe("initialize", () => {
@@ -226,7 +230,7 @@ describe("tools/call", () => {
     expect(sc.values).toEqual({ systolic_mmhg: 140, diastolic_mmhg: 80, pulse_bpm: 58 });
     expect(sc.original).toEqual({ unit: "cmHg", systolic: 14, diastolic: 8 });
     expect(sc.confirmation_pt).toBe(
-      "Tensão 140/80 mmHg, pulso 58, registada a 14/12/2026 às 09:12 (origem: voz).",
+      "Tensão 140/80 mmHg (dito: 14/8 cmHg), pulso 58, registada a 14/12/2026 às 09:12 (origem: voz).",
     );
   });
 

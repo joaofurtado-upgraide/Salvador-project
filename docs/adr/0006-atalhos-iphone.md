@@ -250,6 +250,13 @@ As automações usam `source=auto`; a voz e o toque usam `source=manual`. Para d
 - Nos modos de Foco que ele usar, a app Atalhos entra na lista de apps permitidas.
 - Depois do setup, as ações de cada atalho ficam descritas no repositório, porque o atalho em si não é versionável.
 
+> **Atualização 2026-12-15 (iteração 1):** decisões do João na implementação.
+>
+> - **Avisos manuais:** o aviso do modo manual (`source=manual`) é gravado em `sistema.reminder_prompt` só para o `POST /v1/intake` o poder resolver; nunca conta para os atrasos dos lembretes automáticos.
+> - **Fecho do dia:** o `close_day` corre às 05:00 (hora de Lisboa) e escreve `no_answer` para o dia anterior, em vez de à meia-noite.
+> - **Atraso do lembrete:** conta-se desde o início da hora do aviso (`issued_hour`), não desde a hora da resposta; `next_reminder_at` é a hora cheia anunciada na mensagem ("às 15h"), ou `null` se o atraso passar a meia-noite.
+> - **Dois Atalhos:** "Suplementos" (automação de hora a hora) e "Suplementos agora" (manual, para a Siri).
+
 ## Consequências
 
 Fica mais fácil:

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <title>Health Hub</title>
+    <meta
+      name="claude:search"
+      content="Painel de saúde pessoal com frase do dia, métricas de sono e recuperação, análises clínicas, suplementos e documentos. Lê os dados do conector Health Hub e, sem conector, mostra uma demonstração com dados gerados."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="stylesheet" href="src/estilos.css" />
+  </head>
+  <body>
+    <div id="app"><p class="estado">A carregar…</p></div>
+
+    <!-- Bibliotecas UMD em versão exata, só do cdnjs (a CSP não deixa mais nenhum host). -->
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.6.3/chart.umd.min.js"
+      integrity="sha512-FoU2i0V8NLtWFqmpEj2+wM32AJJwKBc1PRdsVYsAI5Sk+j5I9++rKUoxCY4hKia7gYyi66qEliqzGZyTOTvKGA=="
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+    ></script>
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-annotation/3.1.0/chartjs-plugin-annotation.min.js"
+      integrity="sha512-8MntMizyPIYkcjoDkYqgrQOuWOZsp92zlZ9d7M2RCG0s1Zua8H215p2PdsxS7qg/4hLrHrdPsZgVZpXheHYT+Q=="
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+    ></script>
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>

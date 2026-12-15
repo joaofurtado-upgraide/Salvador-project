@@ -101,6 +101,18 @@ Ligar o Claude diretamente a um servidor MCP de cada marca, ou pedir a ele que e
 
 > **Atualização 2026-12-14 (decisão do João):** a questão dos termos da Oura fica para o Salvador responder (perguntas-salvador.md). No staging do MVP usam-se dados gerados pelo gerador determinístico, carregados na base de dados, já que o João não tem os dispositivos.
 
+> **Atualização 2026-12-15 (informação do Salvador):**
+> - **Whoop.** O Salvador já tem uma ligação à API da Whoop a funcionar, com o fluxo previsto neste ADR. Não há acesso só com email e password: o fluxo é OAuth 2.0 com uma confirmação no navegador, feita uma única vez. Para o setup:
+>   1. **Criar a app.** No Developer Dashboard (developer.whoop.com), com a conta WHOOP normal, cria-se uma app com os scopes (`read:recovery read:sleep read:cycles read:workout read:profile`, mais `read:body_measurement` e `offline`) e um Redirect URI. A app dá o `client_id` e o `client_secret`.
+>   2. **Autorizar.** Abre-se o link de autorização com o `client_id`, os scopes e o redirect. O email e a password só se escrevem na página de login da Whoop. Segue-se um ecrã de consentimento, e a Whoop volta ao redirect com um `code`.
+>   3. **Obter os tokens.** O `code` troca-se por tokens em `POST https://api.prod.whoop.com/oauth/oauth2/token`. O access token dura cerca de 1 hora. O refresh token só vem com o scope `offline`; sem ele é preciso voltar a fazer login.
+>   4. **Renovar.** Cada renovação devolve um refresh token novo e invalida o anterior. É preciso guardar sempre o novo, senão volta-se ao passo 2. Na implementação do Salvador, o refresh token fica num gestor de segredos. Aqui fica encriptado na base de dados, como decidido abaixo.
+>   5. **Ler os dados.** Os pedidos vão para `https://api.prod.whoop.com/developer/v2/...` (recovery, sleep, cycle, workout) com `Authorization: Bearer <access token>`.
+>
+>   Resumo para o utilizador final: o email e a password só na página da Whoop, na primeira autorização; aprova-se o acesso uma vez e, a partir daí, o servidor vive do refresh token.
+> - **Oura.** O Salvador confirma a restrição: a Oura não deixa usar os dados com LLMs sem pedido direto e aceitação dela, como na secção 4(d) do acordo, citada acima. Ele indicou também o servidor MCP de terceiros [mitchhankins01/oura-ring-mcp](https://github.com/mitchhankins01/oura-ring-mcp), que não expõe o stress. Esse servidor chama a API da Oura por baixo, por isso cai na mesma proibição da 4(d) e não resolve a questão dos termos. Para nós, o stress existe na API (`daily_stress`).
+> - **O que muda no plano.** Nada. A Whoop segue a opção A na iteração 4. A Oura continua dependente da autorização escrita da Oura (perguntas-salvador.md); a alternativa é ficar só com a Whoop.
+
 **Opção A: integração direta com as APIs oficiais da Whoop e da Oura, por polling agendado no servidor, com apps de developer próprias e OAuth.** Os webhooks (opção B) ficam para uma segunda fase, se a frescura dos dados de manhã o justificar. Os agregadores ficam de fora: custam centenas de dólares por mês para poupar poucos dias de trabalho e não resolvem nem o registo na Whoop nem os termos da Oura.
 
 Para a demo de 24/12 não há integração real: um gerador determinístico produz 3 meses de dados fictícios das duas marcas, no formato das APIs e no formato normalizado (ver abaixo).

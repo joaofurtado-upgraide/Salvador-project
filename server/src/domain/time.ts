@@ -38,6 +38,17 @@ export function lisbonParts(now: Date): { day: string; minutos: number } {
   };
 }
 
+/** Instante (UTC) em que são `hora`:00 em Europe/Lisbon no dia `day` (trata a mudança de hora). */
+export function lisbonInstant(day: string, hora: number): Date {
+  const alvo = dayToMs(day) + hora * 3_600_000;
+  let t = alvo;
+  for (let i = 0; i < 2; i++) {
+    const p = lisbonParts(new Date(t));
+    t += alvo - (dayToMs(p.day) + p.minutos * 60_000);
+  }
+  return new Date(t);
+}
+
 /** Data de hoje em Europe/Lisbon (YYYY-MM-DD). */
 export function lisbonDay(now: Date): string {
   return lisbonParts(now).day;

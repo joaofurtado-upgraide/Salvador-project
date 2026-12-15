@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Queryable } from "../db/db.js";
 import { runWrite } from "./audit.js";
 import { DomainError } from "./errors.js";
+import { normalizarNome } from "./names.js";
 import { summarizeSupplementChange, type SupplementChangeRow } from "./supplement-summary.js";
 import { lisbonDay } from "./time.js";
 import type { Db, Ctx } from "./types.js";
@@ -87,10 +88,6 @@ export const setBlockTimeInput = z.strictObject({
 // --- Utilitários ---------------------------------------------------------------------------
 
 const dataPt = (iso: string): string => iso.split("-").reverse().join("/");
-
-/** Para comparar nomes sem distinguir maiúsculas nem acentos. */
-const normalizarNome = (s: string): string =>
-  s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 async function etiquetasBlocos(q: Queryable): Promise<Map<string, string>> {
   const r = await q.query<{ key: string; label_pt: string }>(

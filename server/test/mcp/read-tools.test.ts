@@ -202,23 +202,18 @@ describe("get_daily_insight", () => {
       source: "derivados",
     });
 
-    await saveDailyInsight(h.db, ctx, { day: ANCORA, sentence: "Primeira.", model: "m" });
-    await saveDailyInsight(
-      h.db,
-      { ...ctx, now: new Date("2026-12-14T11:00:00Z") },
-      {
-        day: ANCORA,
-        sentence: "Segunda, a mais recente.",
-        model: "m",
-        per_metric: { hrv: "baixou" },
-      },
-    );
+    await saveDailyInsight(h.db, ctx, {
+      day: ANCORA,
+      sentence: "Frase de hoje.",
+      model: "m",
+      per_metric: { hrv: "baixou" },
+    });
     const ready = await cliente.chamar("get_daily_insight", {});
     const sc = ready.body.result.structuredContent;
     expect(sc).toMatchObject({
       status: "ready",
       day: ANCORA,
-      sentence: "Segunda, a mais recente.",
+      sentence: "Frase de hoje.",
       per_metric: { hrv: "baixou" },
       source: "derivados",
     });

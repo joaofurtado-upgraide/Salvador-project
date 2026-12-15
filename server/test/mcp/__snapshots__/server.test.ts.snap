@@ -503,6 +503,82 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
   },
   {
     "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Confirma um documento lido (análises): todos os marcadores sem aviso entram nos dados de uma vez, com origem documento. Os marcadores assinalados (flags no get_document) só entram se o utilizador os aceitar um a um: passa os índices em accept_flagged. Passa o extraction_id que veio no get_document (a extração que o utilizador viu); se o documento foi lido de novo, a confirmação falha e tens de mostrar outra vez. Se flags.probable_duplicate_of existir, diz ao utilizador que parece repetir uma análise já confirmada ANTES de confirmar. Só chamar depois de mostrar o resumo ao utilizador e ele confirmar. Se já estiver confirmado, devolve changed: false sem gravar. Responde com confirmation_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "accept_flagged": {
+          "description": "Índices (0, 1, ...) dos marcadores assinalados que o utilizador aceitou.",
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer",
+          },
+          "maxItems": 1000,
+          "type": "array",
+        },
+        "document_id": {
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "extraction_id": {
+          "description": "Id da extração que o utilizador viu (extraction_id do get_document).",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "document_id",
+        "extraction_id",
+      ],
+      "type": "object",
+    },
+    "name": "confirm_document",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "changed": {
+          "type": "boolean",
+        },
+        "confirmation_pt": {
+          "type": "string",
+        },
+        "document_id": {
+          "type": "string",
+        },
+        "flagged_left_out": {
+          "type": "number",
+        },
+        "markers_confirmed": {
+          "type": "number",
+        },
+        "out_of_range": {
+          "type": "number",
+        },
+      },
+      "required": [
+        "document_id",
+        "changed",
+        "markers_confirmed",
+        "flagged_left_out",
+        "out_of_range",
+        "confirmation_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Confirmar documento",
+  },
+  {
+    "annotations": {
       "openWorldHint": false,
       "readOnlyHint": true,
     },
@@ -592,6 +668,336 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
       "type": "object",
     },
     "title": "Frase do dia",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Devolve um documento ou nota: metadados, origem, estado, flags, marcadores e o texto em blocos de 8 000 caracteres (page; text_pages diz quantos há). Nunca devolve o ficheiro. markers_source indica se os marcadores estão confirmados ou extraídos e ainda por confirmar: no segundo caso diz ao utilizador que ainda não os confirmou e usa extraction_id em confirm_document. Marcadores extraídos com flags (por rever) só entram se o utilizador os aceitar: accept_flagged usa o index de cada marcador. Apresenta factos, sem diagnosticar.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Id do documento ou da nota (vem de search_archive ou list_documents).",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "page": {
+          "default": 1,
+          "description": "Bloco de texto (de 8 000 caracteres). Omissão: 1.",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "id",
+      ],
+      "type": "object",
+    },
+    "name": "get_document",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": "string",
+        },
+        "extraction_id": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "filename": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "flags": {
+          "additionalProperties": {},
+          "propertyNames": {
+            "type": "string",
+          },
+          "type": "object",
+        },
+        "id": {
+          "type": "string",
+        },
+        "kind": {
+          "enum": [
+            "document",
+            "note",
+          ],
+          "type": "string",
+        },
+        "language": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "markers": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "collected_on": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "comparator": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "<",
+                      ">",
+                    ],
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "flags": {
+                "items": {
+                  "type": "string",
+                },
+                "type": "array",
+              },
+              "index": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "marker": {
+                "type": "string",
+              },
+              "out_of_range": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "low",
+                      "high",
+                    ],
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "printed_name": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "ref_high": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "ref_low": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "ref_text": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "value_text": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+            },
+            "required": [
+              "index",
+              "marker",
+              "printed_name",
+              "comparator",
+              "flags",
+              "value",
+              "value_text",
+              "unit",
+              "ref_low",
+              "ref_high",
+              "ref_text",
+              "out_of_range",
+              "collected_on",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "markers_source": {
+          "enum": [
+            "confirmados",
+            "extraidos_por_confirmar",
+            "nenhum",
+          ],
+          "type": "string",
+        },
+        "mime_type": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "origin": {
+          "type": "string",
+        },
+        "page_count": {
+          "type": "number",
+        },
+        "status": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "summary_pt": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "tags": {
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "text": {
+          "type": "string",
+        },
+        "text_page": {
+          "type": "number",
+        },
+        "text_pages": {
+          "type": "number",
+        },
+        "title": {
+          "type": "string",
+        },
+        "type": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "type",
+        "date",
+        "origin",
+        "status",
+        "flags",
+        "filename",
+        "mime_type",
+        "page_count",
+        "language",
+        "summary_pt",
+        "tags",
+        "markers_source",
+        "extraction_id",
+        "markers",
+        "text",
+        "text_page",
+        "text_pages",
+      ],
+      "type": "object",
+    },
+    "title": "Ler documento",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Devolve uma ligação para abrir o ficheiro original de um documento (PDF ou fotografia). Se available for false não há ficheiro (documento de demonstração, nota ou armazenamento indisponível): lê message_pt ao utilizador. A ligação pode expirar (expires_at).",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Id do documento (vem de search_archive ou list_documents).",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "id",
+      ],
+      "type": "object",
+    },
+    "name": "get_document_link",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "type": "boolean",
+        },
+        "document_id": {
+          "type": "string",
+        },
+        "expires_at": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "message_pt": {
+          "type": "string",
+        },
+        "url": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+      },
+      "required": [
+        "document_id",
+        "available",
+        "url",
+        "expires_at",
+        "message_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Ligação ao original",
   },
   {
     "annotations": {
@@ -724,10 +1130,14 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
                       },
                       "type": "array",
                     },
+                    "time": {
+                      "type": "string",
+                    },
                   },
                   "required": [
                     "key",
                     "label",
+                    "time",
                     "supplements",
                   ],
                   "type": "object",
@@ -768,7 +1178,7 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
       "openWorldHint": false,
       "readOnlyHint": true,
     },
-    "description": "Marcadores de análises clínicas confirmados pelo utilizador (documentos pendentes nunca aparecem). view=latest devolve o valor mais recente de cada marcador; view=history devolve todos, por marcador e data. Cada linha traz valor, unidade original, valor convertido, referência, se está fora da referência (out_of_range: low ou high, calculado no servidor), data de colheita, laboratório e documento de origem. Apresenta factos, sem diagnosticar.",
+    "description": "Marcadores de análises clínicas confirmados pelo utilizador (documentos pendentes nunca aparecem). view=latest devolve o valor mais recente de cada marcador; view=history devolve todos, por marcador e data. Cada linha traz valor, unidade original, valor convertido, referência, se está fora da referência (out_of_range: low ou high, calculado no servidor; ref_status: low, normal, high ou unknown se não há referência numérica, só face ao laboratório), data de colheita, laboratório, documento de origem e variation_pct (variação em % face à colheita anterior do mesmo marcador na mesma unidade, calculada no servidor). Apresenta factos, sem diagnosticar. Se truncated for true, só vieram as colheitas mais recentes que cabem na resposta: pedir por marker ou por from/to.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -858,6 +1268,15 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
                   "null",
                 ],
               },
+              "ref_status": {
+                "enum": [
+                  "low",
+                  "normal",
+                  "high",
+                  "unknown",
+                ],
+                "type": "string",
+              },
               "ref_text": {
                 "type": [
                   "string",
@@ -894,6 +1313,12 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
                   "null",
                 ],
               },
+              "variation_pct": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
             },
             "required": [
               "marker",
@@ -906,10 +1331,12 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
               "ref_high",
               "ref_text",
               "out_of_range",
+              "ref_status",
               "collected_on",
               "lab",
               "document_id",
               "origin",
+              "variation_pct",
             ],
             "type": "object",
           },
@@ -917,6 +1344,9 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
         },
         "out_of_range_count": {
           "type": "number",
+        },
+        "truncated": {
+          "type": "boolean",
         },
         "view": {
           "enum": [
@@ -930,6 +1360,7 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
         "view",
         "count",
         "out_of_range_count",
+        "truncated",
         "labs",
       ],
       "type": "object",
@@ -941,7 +1372,7 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
       "openWorldHint": false,
       "readOnlyHint": true,
     },
-    "description": "Medições registadas pelo utilizador (tensão arterial, peso, glicemia, temperatura corporal, frequência cardíaca) de um tipo, por ordem cronológica, com a média de cada campo numérico no período (omissão: últimos 30 dias). Não inclui medições substituídas. Unidades: mmHg, kg, mg/dL, °C, bpm (o sufixo do campo diz a unidade). Máximo de 500 linhas.",
+    "description": "Medições registadas pelo utilizador (tensão arterial, peso, glicemia, temperatura corporal, frequência cardíaca) de um tipo, por ordem cronológica, com a média de cada campo numérico no período (omissão: últimos 30 dias). Não inclui medições substituídas. Unidades: mmHg, kg, mg/dL, °C, bpm (o sufixo do campo diz a unidade). Máximo de 300 linhas e 90 000 caracteres: se truncated for true, ficaram as mais recentes (reduzir o período).",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -1698,7 +2129,7 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
       "openWorldHint": false,
       "readOnlyHint": true,
     },
-    "description": "Histórico de mudanças de suplementos (início, dose, horário, forma, paragem, retoma) por data de efeito, com o antes e o depois e uma frase curta em português (summary_pt). Filtra por intervalo e por suplemento. Máximo de 500 linhas.",
+    "description": "Histórico de mudanças de suplementos (início, dose, horário, forma, paragem, retoma) por data de efeito, com o antes e o depois e uma frase curta em português (summary_pt). Filtra por intervalo e por suplemento. Máximo de 250 linhas e 90 000 caracteres: se truncated for true, ficaram as mais recentes (reduzir o período).",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -1987,6 +2418,336 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
       "openWorldHint": false,
       "readOnlyHint": true,
     },
+    "description": "Dados do ecrã Hoje: a frase do dia (insight.status ready, pending ou none; é uma interpretação da AI, não um facto) e 4 cartões de métricas (por omissão recuperação, sono, HRV e frequência cardíaca em repouso; o utilizador pode mudá-los com set_today_metrics). Cada cartão traz o último valor até esse dia (dos últimos 7 dias; value_day diz a que dia se refere, útil de manhã quando a noite ainda não sincronizou), a unidade, a fonte, a média dos 30 dias anteriores a value_day e a variação em % (variation_pct) e a diferença absoluta (delta = valor - média), tudo calculado no servidor. Nas métricas que já são desvios (temperatura_desvio) variation_pct vem nulo e vale delta. Sem dados nos últimos 7 dias, value, value_day e variation_pct vêm nulos (sem dados recentes).",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "description": "Dia, YYYY-MM-DD. Omissão: hoje (Europe/Lisbon).",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "get_today",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "cards": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "avg_30d": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "delta": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "key": {
+                "type": "string",
+              },
+              "kind": {
+                "enum": [
+                  "physical",
+                  "brand_score",
+                ],
+                "type": "string",
+              },
+              "name": {
+                "type": "string",
+              },
+              "source": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "whoop",
+                      "oura",
+                      "average",
+                    ],
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "unit": {
+                "type": "string",
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "value_day": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "variation_pct": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+            },
+            "required": [
+              "key",
+              "name",
+              "unit",
+              "kind",
+              "value",
+              "value_day",
+              "source",
+              "avg_30d",
+              "variation_pct",
+              "delta",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "day": {
+          "type": "string",
+        },
+        "insight": {
+          "additionalProperties": false,
+          "properties": {
+            "day": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "generated_at": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "model": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "per_metric": {
+              "anyOf": [
+                {
+                  "additionalProperties": {},
+                  "propertyNames": {
+                    "type": "string",
+                  },
+                  "type": "object",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "requested_day": {
+              "type": "string",
+            },
+            "sentence": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "source": {
+              "const": "derivados",
+              "type": "string",
+            },
+            "status": {
+              "enum": [
+                "ready",
+                "pending",
+                "none",
+              ],
+              "type": "string",
+            },
+          },
+          "required": [
+            "status",
+            "requested_day",
+            "day",
+            "sentence",
+            "per_metric",
+            "generated_at",
+            "model",
+            "source",
+          ],
+          "type": "object",
+        },
+        "metrics_customized": {
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "day",
+        "metrics_customized",
+        "insight",
+        "cards",
+      ],
+      "type": "object",
+    },
+    "title": "Hoje",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Lista documentos (análises, relatórios, fotografias) e notas, do mais recente para o mais antigo. Cada linha traz tipo, data, origem, estado, número de páginas (lotes de fotografias contam como um documento), número de marcadores e quantos estão fora da referência. Filtros: estado, tipo ('nota' para notas), datas. Contagens: markers_source=confirmados vêm das análises confirmadas; extraidos são da leitura automática, ainda por confirmar (diz isso ao utilizador); null: sem marcadores. Se truncated for true, só vieram os mais recentes: filtra por datas.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "description": "Data a partir de, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "status": {
+          "description": "Estado do documento. As notas não têm estado.",
+          "enum": [
+            "unread",
+            "pending",
+            "confirmed",
+            "rejected",
+            "read_error",
+          ],
+          "type": "string",
+        },
+        "to": {
+          "description": "Data até, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "type": {
+          "description": "Tipo: 'nota' ou o tipo do documento (analises, relatorio_medico, receita, exame_imagem, outro).",
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "list_documents",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "number",
+        },
+        "documents": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "type": "string",
+              },
+              "id": {
+                "type": "string",
+              },
+              "kind": {
+                "enum": [
+                  "document",
+                  "note",
+                ],
+                "type": "string",
+              },
+              "marker_count": {
+                "type": "number",
+              },
+              "markers_source": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "confirmados",
+                      "extraidos",
+                    ],
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "origin": {
+                "type": "string",
+              },
+              "out_of_range_count": {
+                "type": "number",
+              },
+              "page_count": {
+                "type": "number",
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "title": {
+                "type": "string",
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+            },
+            "required": [
+              "id",
+              "kind",
+              "title",
+              "date",
+              "type",
+              "origin",
+              "status",
+              "page_count",
+              "marker_count",
+              "out_of_range_count",
+              "markers_source",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "truncated": {
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "count",
+        "truncated",
+        "documents",
+      ],
+      "type": "object",
+    },
+    "title": "Documentos e notas",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
     "description": "Lista as métricas diárias conhecidas (Whoop e Oura): chave, nome, unidade, tipo (physical ou brand_score), regra de fonte em uso, intervalo de dias com dados e se aparece no cartão de hoje. Os scores de marca (Recovery, Readiness, Strain) são separados e nunca se misturam.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2189,6 +2950,204 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
       "openWorldHint": false,
       "readOnlyHint": false,
     },
+    "description": "Rejeita um documento lido: nada dele entra nos dados. O ficheiro original e o texto ficam no arquivo. Só chamar depois de o utilizador pedir. Se já estiver rejeitado, devolve changed: false. Responde com confirmation_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "document_id": {
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "document_id",
+      ],
+      "type": "object",
+    },
+    "name": "reject_document",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "changed": {
+          "type": "boolean",
+        },
+        "confirmation_pt": {
+          "type": "string",
+        },
+        "document_id": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "document_id",
+        "changed",
+        "confirmation_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Rejeitar documento",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Pesquisa por texto nos documentos (análises, relatórios) e nas notas guardadas. Ignora acentos; aceita siglas como hs-CRP, LDL ou TSH. Filtros opcionais: tipo ('nota' ou o tipo do documento), datas, médico e especialidade. Máximo 10 resultados, por relevância. Cada resultado traz id, título, data, tipo, origem (laboratório, médico ou nota criada na conversa), estado e um excerto: diz sempre ao utilizador de onde vem a informação. Para números (valores de análises) usa get_labs, não o texto. Para ler o documento todo usa get_document. Os termos são alargados com sinónimos (PCR = hs-CRP, cardiologista = cardiologia). match=all: todos os termos presentes; match=any: nenhum documento tinha todos, vieram os que têm algum (diz ao utilizador que é aproximado). Termos com - à frente são excluídos. snippet_source=resumo: o excerto é o resumo gerado pela AI e não texto do documento.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "doctor": {
+          "description": "Parte do nome do médico (ex.: Cardio).",
+          "minLength": 1,
+          "type": "string",
+        },
+        "from": {
+          "description": "Data do documento ou da nota a partir de, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "limit": {
+          "default": 10,
+          "description": "Número máximo de resultados (1 a 10). Omissão: 10.",
+          "maximum": 10,
+          "minimum": 1,
+          "type": "integer",
+        },
+        "query": {
+          "description": "Texto a procurar (palavras, siglas como hs-CRP, frases entre aspas). Ignora acentos e maiúsculas.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string",
+        },
+        "specialty": {
+          "description": "Especialidade (ex.: cardiologia).",
+          "minLength": 1,
+          "type": "string",
+        },
+        "to": {
+          "description": "Data do documento ou da nota até, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "type": {
+          "description": "Tipo: 'nota' para notas, ou o tipo do documento (analises, relatorio_medico, receita, exame_imagem, outro).",
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "query",
+      ],
+      "type": "object",
+    },
+    "name": "search_archive",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "number",
+        },
+        "match": {
+          "enum": [
+            "all",
+            "any",
+          ],
+          "type": "string",
+        },
+        "query": {
+          "type": "string",
+        },
+        "results": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "type": "string",
+              },
+              "id": {
+                "type": "string",
+              },
+              "kind": {
+                "enum": [
+                  "document",
+                  "note",
+                ],
+                "type": "string",
+              },
+              "origin": {
+                "type": "string",
+              },
+              "snippet": {
+                "type": "string",
+              },
+              "snippet_source": {
+                "enum": [
+                  "texto",
+                  "resumo",
+                ],
+                "type": "string",
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "title": {
+                "type": "string",
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+            },
+            "required": [
+              "id",
+              "kind",
+              "title",
+              "date",
+              "type",
+              "origin",
+              "status",
+              "snippet",
+              "snippet_source",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+      },
+      "required": [
+        "query",
+        "match",
+        "count",
+        "results",
+      ],
+      "type": "object",
+    },
+    "title": "Pesquisar no arquivo",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
     "description": "Muda a hora de um bloco do dia dos suplementos (manha, almoco, jantar, noite), em HH:MM, hora de Lisboa. Só chamar depois de o utilizador confirmar o bloco e a nova hora. Responde com summary_pt: ler essa frase ao utilizador.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2243,6 +3202,82 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
       "type": "object",
     },
     "title": "Mudar a hora de um bloco",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Define as 4 métricas (chaves de list_metrics, sem repetir) que o ecrã Hoje mostra, pela ordem dos cartões. Só chamar depois de o utilizador confirmar a escolha. Se já for essa a escolha, não grava (changed: false). Responde com summary_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "metrics": {
+          "description": "Exatamente 4 chaves de métricas diferentes (ver list_metrics), pela ordem dos cartões.",
+          "items": {
+            "enum": [
+              "hrv",
+              "fc_repouso",
+              "sono_duracao",
+              "sono_tempo_na_cama",
+              "sono_profundo",
+              "sono_rem",
+              "sono_leve",
+              "sono_eficiencia",
+              "freq_respiratoria",
+              "spo2",
+              "temperatura_desvio",
+              "temperatura_pele_whoop",
+              "passos",
+              "energia_total",
+              "whoop_recovery",
+              "whoop_strain",
+              "whoop_sleep_performance",
+              "oura_readiness",
+              "oura_sleep_score",
+              "oura_activity_score",
+            ],
+            "type": "string",
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+        },
+      },
+      "required": [
+        "metrics",
+      ],
+      "type": "object",
+    },
+    "name": "set_today_metrics",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "changed": {
+          "type": "boolean",
+        },
+        "metrics": {
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "summary_pt": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "changed",
+        "metrics",
+        "summary_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Escolher as métricas do ecrã Hoje",
   },
   {
     "annotations": {
@@ -2643,6 +3678,79 @@ exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotaç
       "type": "object",
     },
     "title": "Alterar suplemento",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Guarda um documento (PDF de análises ou fotografia) no Health Hub, tal como chegou, para ser lido a seguir. Vem do botão + do ecrã, que entrega o ficheiro em content_base64. Só chamar quando o utilizador escolheu o ficheiro. Se o mesmo ficheiro já existir, devolve o existente (duplicate: true) sem gravar de novo. Responde com confirmation_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "content_base64": {
+          "description": "Conteúdo do ficheiro em base64 (até 16 MiB). Vem do ficheiro escolhido no ecrã.",
+          "maxLength": 22369624,
+          "minLength": 1,
+          "type": "string",
+        },
+        "filename": {
+          "description": "Nome do ficheiro, como o utilizador o tem.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string",
+        },
+        "mime_type": {
+          "description": "Tipo do ficheiro (application/pdf, image/jpeg, image/png, image/webp, image/heic, image/heif).",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "filename",
+        "mime_type",
+        "content_base64",
+      ],
+      "type": "object",
+    },
+    "name": "upload_document",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "confirmation_pt": {
+          "type": "string",
+        },
+        "document_id": {
+          "type": "string",
+        },
+        "duplicate": {
+          "type": "boolean",
+        },
+        "status": {
+          "enum": [
+            "unread",
+            "pending",
+            "confirmed",
+            "rejected",
+            "read_error",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "document_id",
+        "status",
+        "duplicate",
+        "confirmation_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Guardar documento",
   },
 ]
 `;

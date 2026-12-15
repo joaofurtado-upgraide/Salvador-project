@@ -11,12 +11,17 @@ export interface Cliente {
   chamar: (name: string, args: Record<string, unknown>) => ReturnType<typeof rpc>;
 }
 
-export function criarCliente(db: Db, now: Date = AGORA_TESTE): Cliente {
+export function criarCliente(
+  db: Db,
+  now: Date = AGORA_TESTE,
+  extra: Partial<Parameters<typeof createApp>[0]> = {},
+): Cliente {
   const { key, sha256 } = novaChave();
   const app = createApp({
     config: loadConfig({ NODE_ENV: "test", MCP_API_KEY_SHA256: sha256 }),
     db,
     now: () => now,
+    ...extra,
   });
   return { chamar: (name, args) => rpc(app, key, "tools/call", { name, arguments: args }) };
 }

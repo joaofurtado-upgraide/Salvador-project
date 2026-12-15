@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Queryable } from "../db/db.js";
 import { runWrite } from "./audit.js";
 import { DomainError } from "./errors.js";
+import { normalizarNome } from "./names.js";
 import { lisbonDay } from "./time.js";
 import type { Ctx, Db } from "./types.js";
 import { agora } from "./types.js";
@@ -104,7 +105,22 @@ export function updateProfile(db: Db, ctx: Ctx, input: unknown): Promise<UpdateP
         }
 
         const adicionados: UpdateProfileResult["medication_added"] = [];
+        const repetidos: string[] = [];
+        const ativos = (
+          i.medication_add && i.medication_add.length > 0
+            ? await tx.query<{ name: string }>(
+                "select name from factos.medication where stopped_on is null",
+              )
+            : { rows: [] as Array<{ name: string }> }
+        ).rows.map((n) => normalizarNome(n.name));
         for (const m of i.medication_add ?? []) {
+          // Idempotente: o mesmo nome (normalizado) já ativo não se acrescenta outra vez.
+          const nome = normalizarNome(m.name);
+          if (ativos.includes(nome)) {
+            repetidos.push(m.name);
+            continue;
+          }
+          ativos.push(nome);
           const r = await tx.query<{ id: string }>(
             `insert into factos.medication (name, dose, schedule, started_on, origin)
              values ($1, $2, $3, $4, 'voz') returning id`,
@@ -142,6 +158,7 @@ export function updateProfile(db: Db, ctx: Ctx, input: unknown): Promise<UpdateP
           ...(alterados.length > 0 ? [`perfil atualizado (${alterados.join(", ")})`] : []),
           ...adicionados.map((m) => `medicação acrescentada: ${m.name} ${m.dose}, ${m.schedule}`),
           ...parados.map((m) => `medicação parada: ${m.name} desde ${m.stopped_on}`),
+          ...repetidos.map((n) => `${n} já estava na medicação ativa, não foi repetida`),
         ];
         return {
           result: {

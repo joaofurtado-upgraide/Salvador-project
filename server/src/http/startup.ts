@@ -2,6 +2,7 @@
 import type { Config } from "../config.js";
 import { OperatorError } from "../domain/errors.js";
 import { allowedHostnames } from "./app.js";
+import { assertStoreConfig } from "../store/index.js";
 import { hasMalformedKeyHash, parseKeyHashes } from "./auth.js";
 
 export function assertServiceConfig(config: Config): void {
@@ -26,10 +27,18 @@ export function assertServiceConfig(config: Config): void {
       "A variável SHORTCUTS_TOKEN_SHA256 tem uma entrada que não é um SHA-256 em hex (64 caracteres).",
     );
   }
+  // QR1: a chave do MCP e o token dos Atalhos têm de ser diferentes (cada um só vale no seu canal).
+  const mcp = new Set(parseKeyHashes(config.MCP_API_KEY_SHA256).map((h) => h.toString("hex")));
+  if (parseKeyHashes(config.SHORTCUTS_TOKEN_SHA256).some((h) => mcp.has(h.toString("hex")))) {
+    throw new OperatorError(
+      "MCP_API_KEY_SHA256 e SHORTCUTS_TOKEN_SHA256 têm um hash em comum: a chave do MCP e o token dos Atalhos têm de ser diferentes.",
+    );
+  }
   const exigeAnfitrioes = config.NODE_ENV === "staging" || config.NODE_ENV === "production";
   if (exigeAnfitrioes && allowedHostnames(config).length === 0) {
     throw new OperatorError(
       "Falta a variável de ambiente PUBLIC_HOSTNAMES (obrigatória em staging e production, protege contra DNS rebinding).",
     );
   }
+  assertStoreConfig(config);
 }

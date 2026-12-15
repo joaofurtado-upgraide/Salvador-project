@@ -6,12 +6,27 @@ import { createDb } from "./db/db.js";
 import { createApp } from "./http/app.js";
 import { assertServiceConfig } from "./http/startup.js";
 import { errorCode, log } from "./log.js";
+import { createLlmClient, readModel } from "./llm/index.js";
+import { createReadTrigger } from "./domain/reading/trigger.js";
+import { createOriginalStore } from "./store/index.js";
 import { TOOLS } from "./mcp/tools/index.js";
 
 function main(): void {
   const config = loadConfig();
   assertServiceConfig(config);
-  const app = createApp({ config, db: createDb(getPool(config)) });
+  const db = createDb(getPool(config));
+  // Uma só instância: o driver Drive serializa os puts por instância.
+  const store = createOriginalStore(config);
+  const llm = createLlmClient(config);
+  const app = createApp({
+    config,
+    db,
+    store,
+    // Depois do upload, a leitura arranca em segundo plano (sem chave da Anthropic, fica para o job).
+    onDocumentStored: createReadTrigger(
+      llm ? { db, store, llm, model: readModel(config) } : undefined,
+    ),
+  });
   const server = serve({ fetch: app.fetch, port: config.PORT }, () => {
     log.info("api.started", { count: TOOLS.length });
   });

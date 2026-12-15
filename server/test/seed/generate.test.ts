@@ -387,7 +387,7 @@ describe("cenário", () => {
       const ext = labExtractionSchema.parse(l.extraction);
       expect(ext.markers.length).toBeGreaterThanOrEqual(20);
       expect(ext.markers.length).toBeLessThanOrEqual(34);
-      expect(ext.lab).toBe("Unilabs");
+      expect(ext.lab).toBe("Laboratório Exemplo");
       for (const mk of ext.markers) {
         expect(mk.marker).toMatch(/^[a-z0-9_]+$/);
         expect(mk.unit.length).toBeGreaterThan(0);

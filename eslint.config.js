@@ -36,9 +36,44 @@ export default tseslint.config(
       "server/src/mcp/key-new.ts",
       "server/src/db/cli.ts",
       "server/src/seed/cli.ts",
+      "server/src/seed/dataset-cli.ts",
     ],
     rules: {
       "no-restricted-syntax": "off",
+    },
+  },
+  {
+    // Artefacto: módulos ES do browser (sem build). Globais do browser e das bibliotecas por CDN.
+    files: ["artifact/src/**/*.js"],
+    languageOptions: {
+      sourceType: "module",
+      globals: {
+        window: "readonly",
+        document: "readonly",
+        fetch: "readonly",
+        FileReader: "readonly",
+        queueMicrotask: "readonly",
+        structuredClone: "readonly",
+        setTimeout: "readonly",
+        clearTimeout: "readonly",
+        getComputedStyle: "readonly",
+      },
+    },
+  },
+  {
+    // Testes do artefacto (Vitest + jsdom).
+    files: ["artifact/test/**/*.js", "artifact/vitest.config.js"],
+    languageOptions: {
+      globals: {
+        window: "readonly",
+        document: "readonly",
+        File: "readonly",
+        HashChangeEvent: "readonly",
+        Event: "readonly",
+        setTimeout: "readonly",
+        queueMicrotask: "readonly",
+        structuredClone: "readonly",
+      },
     },
   },
   prettier,

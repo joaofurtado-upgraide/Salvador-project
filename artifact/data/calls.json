@@ -1,0 +1,391 @@
+{
+  "_nota": "for_each expande uma chamada por valor das linhas indicadas; only_repeated omite os marcadores com um só ponto (não têm histórico para mostrar).",
+  "anchor": "2026-12-14",
+  "seed": "health-hub-staging",
+  "calls": [
+    {
+      "tool": "get_today",
+      "args": {}
+    },
+    {
+      "tool": "get_today",
+      "args": {
+        "date": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_daily_insight",
+      "args": {}
+    },
+    {
+      "tool": "get_profile",
+      "args": {}
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["whoop_recovery", "sono_duracao", "hrv", "fc_repouso"],
+        "from": "2026-12-08",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["whoop_recovery"],
+        "from": "2026-12-08",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["sono_duracao"],
+        "from": "2026-12-08",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["hrv"],
+        "from": "2026-12-08",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["fc_repouso"],
+        "from": "2026-12-08",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["oura_readiness"],
+        "from": "2026-12-08",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["sono_eficiencia"],
+        "from": "2026-12-08",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["passos"],
+        "from": "2026-12-08",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["temperatura_desvio"],
+        "from": "2026-12-08",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["whoop_recovery", "sono_duracao", "hrv", "fc_repouso"],
+        "from": "2026-11-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["whoop_recovery"],
+        "from": "2026-11-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["sono_duracao"],
+        "from": "2026-11-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["hrv"],
+        "from": "2026-11-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["fc_repouso"],
+        "from": "2026-11-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["oura_readiness"],
+        "from": "2026-11-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["sono_eficiencia"],
+        "from": "2026-11-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["passos"],
+        "from": "2026-11-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["temperatura_desvio"],
+        "from": "2026-11-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["whoop_recovery", "sono_duracao", "hrv", "fc_repouso"],
+        "from": "2026-09-16",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["whoop_recovery"],
+        "from": "2026-09-16",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["sono_duracao"],
+        "from": "2026-09-16",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["hrv"],
+        "from": "2026-09-16",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["fc_repouso"],
+        "from": "2026-09-16",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["oura_readiness"],
+        "from": "2026-09-16",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["sono_eficiencia"],
+        "from": "2026-09-16",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["passos"],
+        "from": "2026-09-16",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["temperatura_desvio"],
+        "from": "2026-09-16",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["whoop_recovery", "sono_duracao", "hrv", "fc_repouso"],
+        "from": "2025-12-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["whoop_recovery"],
+        "from": "2025-12-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["sono_duracao"],
+        "from": "2025-12-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["hrv"],
+        "from": "2025-12-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["fc_repouso"],
+        "from": "2025-12-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["oura_readiness"],
+        "from": "2025-12-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["sono_eficiencia"],
+        "from": "2025-12-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["passos"],
+        "from": "2025-12-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_metrics",
+      "args": {
+        "metrics": ["temperatura_desvio"],
+        "from": "2025-12-15",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_labs",
+      "args": {}
+    },
+    {
+      "tool": "get_labs",
+      "args": {
+        "view": "history"
+      }
+    },
+    {
+      "tool": "get_labs",
+      "args": {
+        "view": "history"
+      },
+      "for_each": {
+        "call": {
+          "tool": "get_labs",
+          "args": {
+            "view": "history"
+          }
+        },
+        "path": "labs",
+        "pick": "marker",
+        "arg": "marker",
+        "only_repeated": true
+      }
+    },
+    {
+      "tool": "get_supplements",
+      "args": {
+        "date": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_supplements",
+      "args": {
+        "date": "2026-12-14",
+        "include_stopped": true
+      }
+    },
+    {
+      "tool": "get_intakes",
+      "args": {
+        "from": "2026-12-14",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_intakes",
+      "args": {
+        "from": "2026-12-08",
+        "to": "2026-12-14"
+      }
+    },
+    {
+      "tool": "get_supplement_changes",
+      "args": {}
+    },
+    {
+      "tool": "list_documents",
+      "args": {}
+    },
+    {
+      "tool": "get_document",
+      "args": {
+        "page": 1
+      },
+      "for_each": {
+        "call": {
+          "tool": "list_documents",
+          "args": {}
+        },
+        "path": "documents",
+        "pick": "id",
+        "arg": "id"
+      }
+    }
+  ]
+}

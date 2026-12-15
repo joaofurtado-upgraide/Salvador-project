@@ -5,6 +5,7 @@ Os Atalhos falam com o servidor pelo REST `/v1` (contrato em `docs/adr/0006-atal
 | Ficheiro | O que é |
 |---|---|
 | `suplementos.md` | Como montar o Atalho "Suplementos" (lembretes de hora a hora e "Siri, suplementos"), passo a passo. |
+| `guardar.md` | Como montar o Atalho "Guardar no Health Hub" (folha de partilha: PDF e fotografias de análises), passo a passo. |
 
 ## Token
 

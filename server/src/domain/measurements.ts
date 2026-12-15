@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Db, Queryable } from "../db/db.js";
 import { runWrite } from "./audit.js";
+import { fitToBudget } from "./budget.js";
 import { DomainError } from "./errors.js";
 import { addDays, lisbonDay } from "./time.js";
 import { agora, type Ctx } from "./types.js";
@@ -226,26 +227,34 @@ const NOME_PT: Record<(typeof MEASUREMENT_TYPES)[number], { nome: string; regist
 
 /** Frase pronta a ler em voz alta, com a hora em Lisboa e a origem. */
 export function measurementConfirmationPt(
-  m: Pick<Measurement, "type" | "values" | "measured_at" | "origin">,
+  m: Pick<Measurement, "type" | "values" | "measured_at" | "origin"> &
+    Partial<Pick<Measurement, "original">>,
 ): string {
   const v = m.values;
+  /** Vírgula decimal (PT-PT), para a frase ser lida em voz alta. */
+  const n = (x: number | string | undefined): string => String(x).replace(".", ",");
   let valor: string;
   switch (m.type) {
-    case "blood_pressure":
-      valor = `${v["systolic_mmhg"]}/${v["diastolic_mmhg"]} mmHg`;
-      if (v["pulse_bpm"] !== undefined) valor += `, pulso ${v["pulse_bpm"]}`;
+    case "blood_pressure": {
+      valor = `${n(v["systolic_mmhg"])}/${n(v["diastolic_mmhg"])} mmHg`;
+      const o = m.original;
+      if (o && o["unit"] === "cmHg") {
+        valor += ` (dito: ${n(o["systolic"] as number)}/${n(o["diastolic"] as number)} cmHg)`;
+      }
+      if (v["pulse_bpm"] !== undefined) valor += `, pulso ${n(v["pulse_bpm"])}`;
       break;
+    }
     case "weight":
-      valor = `${v["kg"]} kg`;
+      valor = `${n(v["kg"])} kg`;
       break;
     case "glucose":
-      valor = `${v["mg_dl"]} mg/dL`;
+      valor = `${n(v["mg_dl"])} mg/dL`;
       break;
     case "body_temperature":
-      valor = `${v["celsius"]} °C`;
+      valor = `${n(v["celsius"])} °C`;
       break;
     case "heart_rate":
-      valor = `${v["bpm"]} bpm`;
+      valor = `${n(v["bpm"])} bpm`;
       break;
   }
   const p = Object.fromEntries(
@@ -330,7 +339,7 @@ export function recordMeasurement(
 
 // --- Leitura ---------------------------------------------------------------------------------
 
-export const MAX_MEASUREMENT_ROWS = 500;
+export const MAX_MEASUREMENT_ROWS = 300;
 const DIAS_OMISSAO = 30;
 
 export const getMeasurementsInput = z.strictObject({
@@ -401,19 +410,33 @@ export async function getMeasurements(
     ),
   ]);
   const count = total.rows[0]?.n ?? 0;
-  return {
-    type: input.type,
-    from,
-    to,
-    count,
-    measurements: linhas.rows.map((l) => ({
+  const todas = linhas.rows
+    .map((l) => ({
       id: l.id,
       measured_at: new Date(l.measured_at).toISOString(),
       values: l.values,
       origin: l.origin,
       note: l.note,
-    })),
-    period_avg: Object.fromEntries(medias.rows.map((m) => [m.campo, m.media])),
-    truncated: count > MAX_MEASUREMENT_ROWS,
+    }))
+    .reverse(); // da mais recente para a mais antiga: ao cortar perdem-se as mais antigas
+  const periodAvg = Object.fromEntries(medias.rows.map((m) => [m.campo, m.media]));
+  // QR7: além do limite de linhas, corta pelo tamanho serializado (notas até 500 caracteres).
+  const { kept, cut } = fitToBudget(todas, (ms) => ({
+    type: input.type,
+    from,
+    to,
+    count,
+    measurements: ms,
+    period_avg: periodAvg,
+    truncated: true,
+  }));
+  return {
+    type: input.type,
+    from,
+    to,
+    count,
+    measurements: kept.reverse(),
+    period_avg: periodAvg,
+    truncated: cut || count > MAX_MEASUREMENT_ROWS,
   };
 }
