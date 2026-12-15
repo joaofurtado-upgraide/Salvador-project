@@ -249,6 +249,7 @@ O detalhe da capacidade `mcp` vem do contrato de runtime dos artefactos [21] e d
 - **Escritas repetíveis.** Uma escrita feita do artefacto pode falhar com resultado ambíguo. As escritas com `idempotentHint: true` podem ser repetidas; as outras são protegidas contra duplicados no servidor.
 - **Botão "+" (upload).** O artefacto não pode fazer `fetch` para as rotas REST [20]. O caminho é uma ferramenta, `upload_document`: o contrato prevê um argumento de ficheiro até 16 MiB, que a plataforma entrega à ferramenta em base64, ou 1 MiB sem ele [21]. Falta confirmar que funciona com um conector personalizado e no iPhone. Se funcionar, o limite de tamanho do corpo em `/mcp` tem de subir para cerca de 22 MB (16 MiB em base64, ADR 0007). Responde ao ponto "tamanho máximo de upload pelo artefacto" da secção 11.
 - **Primeiro uso:** o claude.ai pede-lhe autorização antes da primeira chamada do artefacto ao conector [20]. Faz-se no setup.
+- **Quem adiciona o conector:** somos nós, com o utilizador ao lado. Nunca se lhe pede que cole um URL sozinho (decisão do João de 2026-12-15, ADR 0004).
 
 ### Teste do primeiro dia
 
