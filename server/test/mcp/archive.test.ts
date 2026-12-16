@@ -100,6 +100,7 @@ describe("search_archive", () => {
   it("snippet_source: texto do documento ou resumo gerado (com prefixo)", async () => {
     const hs = sc(await cliente.chamar("search_archive", { query: "hs-CRP" }));
     expect(hs.results[0].snippet_source).toBe("texto");
+    expect(hs.results[0].via).toBe("texto");
     const id = await insertDocument(h.db, "so-resumo.pdf");
     await h.db.query(
       "insert into arquivo.archive_text (document_id, title, summary_pt, body) values ($1, 'T', 'zebra amarela', 'conteudo diferente')",

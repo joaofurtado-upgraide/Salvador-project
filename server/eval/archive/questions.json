@@ -1,0 +1,147 @@
+{
+  "questions": [
+    { "id": "q01", "category": "acronym", "query": "hs-CRP", "expected": ["d02", "d03", "d12"] },
+    { "id": "q02", "category": "acronym", "query": "PCR", "expected": ["d02", "d03", "d12"] },
+    { "id": "q03", "category": "acronym", "query": "HbA1c", "expected": ["d03", "d10", "d11"] },
+    {
+      "id": "q04",
+      "category": "acronym",
+      "query": "LDL",
+      "expected": ["d01", "d02", "d11", "d22", "d25"]
+    },
+    { "id": "q05", "category": "exact", "query": "\"Marta Exemplo\"", "expected": ["d05", "d23"] },
+    { "id": "q06", "category": "exact", "query": "Tomás Exemplo", "expected": ["d06", "d07"] },
+    { "id": "q07", "category": "pt_on_en", "query": "colonoscopia", "expected": ["d09"] },
+    {
+      "id": "q08",
+      "category": "paraphrase",
+      "query": "o médico dos olhos",
+      "expected": ["d05", "d23"]
+    },
+    {
+      "id": "q09",
+      "category": "paraphrase",
+      "query": "problemas de pele",
+      "expected": ["d06", "d07"]
+    },
+    {
+      "id": "q10",
+      "category": "pt_on_en",
+      "query": "ressonância magnética ao joelho",
+      "expected": ["d16", "d17"]
+    },
+    { "id": "q11", "category": "exact", "query": "análise ao colesterol", "expected": ["d11"] },
+    { "id": "q12", "category": "note", "query": "tensão arterial em casa", "expected": ["d19"] },
+    { "id": "q13", "category": "note", "query": "o que anotei sobre o café", "expected": ["d20"] },
+    {
+      "id": "q14",
+      "category": "note",
+      "query": "quando tomei a vacina do tétano",
+      "expected": ["d21"]
+    },
+    {
+      "id": "q15",
+      "category": "note",
+      "query": "notas para a consulta do cardiologista",
+      "expected": ["d18"]
+    },
+    {
+      "id": "q16",
+      "category": "paraphrase",
+      "query": "ressonar à noite",
+      "expected": ["d04", "d15"]
+    },
+    {
+      "id": "q17",
+      "category": "paraphrase",
+      "query": "estudo do sono",
+      "expected": ["d04", "d15"]
+    },
+    { "id": "q18", "category": "en_on_pt", "query": "kidney stones", "expected": ["d08"] },
+    { "id": "q19", "category": "en_on_pt", "query": "sleep apnea", "expected": ["d15"] },
+    { "id": "q20", "category": "en_on_pt", "query": "knee pain", "expected": ["d16", "d17"] },
+    { "id": "q21", "category": "en_on_pt", "query": "thyroid", "expected": ["d03", "d13"] },
+    {
+      "id": "q22",
+      "category": "en_on_pt",
+      "query": "ophthalmology referral letter",
+      "expected": ["d23"]
+    },
+    { "id": "q23", "category": "pt_on_en", "query": "vitamina D baixa", "expected": ["d13"] },
+    { "id": "q24", "category": "pt_on_en", "query": "pólipos no intestino", "expected": ["d09"] },
+    {
+      "id": "q25",
+      "category": "pt_on_en",
+      "query": "dieta mediterrânica",
+      "expected": ["d22", "d25"]
+    },
+    {
+      "id": "q26",
+      "category": "en_on_pt",
+      "query": "salt intake",
+      "expected": ["d08", "d22", "d25"]
+    },
+    { "id": "q27", "category": "pt_on_en", "query": "entorse do pulso", "expected": ["d24"] },
+    { "id": "q28", "category": "pt_on_en", "query": "radiografia ao pulso", "expected": ["d24"] },
+    { "id": "q29", "category": "paraphrase", "query": "função renal", "expected": ["d12"] },
+    { "id": "q30", "category": "exact", "query": "creatinina", "expected": ["d03", "d12"] },
+    { "id": "q31", "category": "exact", "query": "ferritina", "expected": ["d13", "d14"] },
+    {
+      "id": "q32",
+      "category": "filter",
+      "query": "análises",
+      "filters": { "from": "2026-03-01", "to": "2026-03-31", "type": "analises" },
+      "expected": ["d11"]
+    },
+    {
+      "id": "q33",
+      "category": "filter",
+      "query": "cardiologia",
+      "filters": { "doctor": "Rui" },
+      "expected": ["d01", "d02", "d18"]
+    },
+    {
+      "id": "q34",
+      "category": "filter",
+      "query": "sono",
+      "filters": { "type": "nota" },
+      "expected": ["d20"]
+    },
+    {
+      "id": "q35",
+      "category": "paraphrase",
+      "query": "problemas de coração",
+      "expected": ["d01", "d02"]
+    },
+    { "id": "n01", "category": "no_answer", "query": "vacina da febre amarela", "expected": [] },
+    { "id": "n02", "category": "no_answer", "query": "consulta no dentista", "expected": [] },
+    { "id": "n03", "category": "no_answer", "query": "cirurgia à vesícula", "expected": [] },
+    { "id": "n04", "category": "no_answer", "query": "alergia ao pólen", "expected": [] },
+    {
+      "id": "n05",
+      "category": "no_answer",
+      "query": "electroencephalogram result",
+      "expected": []
+    },
+    { "id": "n06", "category": "no_answer", "query": "gravidez e obstetrícia", "expected": [] },
+    {
+      "id": "n07",
+      "category": "no_answer",
+      "query": "tratamento para a depressão",
+      "expected": []
+    },
+    { "id": "n08", "category": "no_answer", "query": "radiografia ao tórax", "expected": [] },
+    { "id": "n09", "category": "no_answer", "query": "fratura do pulso", "expected": [] },
+    { "id": "n10", "category": "no_answer", "query": "hearing test", "expected": [] },
+    { "id": "n11", "category": "no_answer", "query": "prostate biopsy", "expected": [] },
+    { "id": "n12", "category": "no_answer", "query": "cirurgia às amígdalas", "expected": [] },
+    { "id": "n13", "category": "no_answer", "query": "mammography screening", "expected": [] },
+    { "id": "n14", "category": "no_answer", "query": "teste de covid", "expected": [] },
+    { "id": "n15", "category": "no_answer", "query": "hepatite B serologia", "expected": [] },
+    { "id": "n16", "category": "no_answer", "query": "psychiatry referral", "expected": [] },
+    { "id": "n17", "category": "no_answer", "query": "enxaqueca e neurologista", "expected": [] },
+    { "id": "n18", "category": "no_answer", "query": "bone density scan", "expected": [] },
+    { "id": "n19", "category": "no_answer", "query": "medicação para a asma", "expected": [] },
+    { "id": "n20", "category": "no_answer", "query": "cirurgia às varizes", "expected": [] }
+  ]
+}

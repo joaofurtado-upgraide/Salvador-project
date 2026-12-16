@@ -7,3 +7,4 @@ node_modules
 .superpowers
 artifact/data/dataset.json
 artifact/index.html
+server/eval/archive/results/

@@ -37,6 +37,7 @@ export default tseslint.config(
       "server/src/db/cli.ts",
       "server/src/seed/cli.ts",
       "server/src/seed/dataset-cli.ts",
+      "server/src/eval/archive-eval-cli.ts",
     ],
     rules: {
       "no-restricted-syntax": "off",

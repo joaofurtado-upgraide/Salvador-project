@@ -10,6 +10,7 @@ import type { Db } from "../db/db.js";
 import { DomainError } from "../domain/errors.js";
 import type { OnDocumentStored } from "../domain/originals.js";
 import { log } from "../log.js";
+import type { SearchDeps } from "../domain/archive.js";
 import type { OriginalStore } from "../store/original-store.js";
 
 export type ToolPhase = "demo" | "v1";
@@ -20,6 +21,8 @@ export interface ToolDeps {
   now?: () => Date;
   /** Armazenamento dos originais (construído uma vez, na api). */
   store?: OriginalStore | undefined;
+  /** Pesquisa por significado (embedder, tempo limite, limiar); só com RAG_ENABLED=true. */
+  rag?: SearchDeps | undefined;
   /** Gancho "documento guardado" (a leitura liga-se aqui). */
   onDocumentStored?: OnDocumentStored | undefined;
 }

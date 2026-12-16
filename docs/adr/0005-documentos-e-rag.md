@@ -231,6 +231,65 @@ Adiamos: OCR dedicado, RAG em produção, reranker, embeddings de imagens de pá
 7. O texto dos documentos pode ir para um segundo fornecedor além da Anthropic (Voyage AI, da MongoDB, nos EUA) para a pesquisa por embeddings, ou os dados só podem sair para a Anthropic?
 8. Conseguimos 3 a 5 documentos reais (ou anonimizados) antes do setup, de laboratórios diferentes e pelo menos um em foto, para medir a leitura?
 
+## Resultado da avaliação (iteração 3)
+
+Conjunto de avaliação fictício do repositório (`server/eval/archive`): 25 documentos e notas, 55 perguntas (35 com resposta, 20 sem). Resultados guardados em `server/eval/archive/results/` (`text.json`, `hybrid-fake.json`, `hybrid-local.json`). O modo `hybrid` indexa o corpus com o embedder escolhido e corre `searchArchive` com a fusão RRF (k = 60, 50 melhores pedaços, melhor pedaço por documento, limiar de distância só para os documentos que só o ramo vetorial trouxe). O `local` é o `Xenova/multilingual-e5-small` (384 dimensões, int8), fixado no commit `761b726dd34fb83930e26aab4e9ac3899aa1fa78` e com o `@huggingface/transformers` 4.3.2; o resultado grava modelo, revisão, `dtype` e versão da biblioteca. A revisão entra em `archive_chunk.model` (`Xenova/multilingual-e5-small@761b726dd34f`): outra revisão não é lida e reindexa.
+
+**Aviso sobre as perguntas.** O conjunto foi escrito para testar as fraquezas da pesquisa por texto (paráfrases, outra língua, siglas e muitas perguntas sem resposta), não para representar o que o utilizador vai perguntar: o ganho do híbrido aqui é um limite superior, e os falsos positivos de ambos os modos são pessimistas. As perguntas sem resposta `n06` a `n20` foram escritas antes de qualquer distância ser calculada.
+
+| Métrica | text | hybrid-fake | hybrid-local |
+|---|---|---|---|
+| hit@1 | 0,800 | 0,829 | **0,914** |
+| recall@1 | 0,539 | 0,568 | **0,625** |
+| recall@5 | 0,729 | 0,810 | **0,962** |
+| recall@10 | 0,757 | 0,824 | **0,986** |
+| MRR | 0,810 | 0,861 | **0,943** |
+| Falsos positivos (20 sem resposta) | **0,55** | 1,0 | 1,0 |
+
+O `fake` é só um saco de palavras com hashing: serve para testar o código, não para decidir. A comparação que conta é `text` contra `hybrid-local`.
+
+**Perguntas com resposta que só um dos modos acerta** (acertar = todos os documentos esperados nos 5 primeiros):
+
+- Só o `hybrid-local` acerta (8): `q01` "hs-CRP", `q07` "colonoscopia", `q08` "o médico dos olhos", `q09` "problemas de pele", `q16` "ressonar à noite", `q20` "knee pain", `q21` "thyroid", `q25` "dieta mediterrânica". São paráfrases, perguntas noutra língua e siglas.
+- Os dois híbridos acertam e o `text` não (2): `q15` "notas para a consulta do cardiologista" e `q18` "kidney stones".
+- Nenhuma pergunta com resposta que o `text` acerte falha no `hybrid-local`.
+- Nas 20 perguntas sem resposta, o `text` não devolve nada em 9 e o `hybrid-local` em nenhuma.
+
+### Limiar de distância (calibração)
+
+O ramo vetorial devolve sempre os 50 pedaços mais próximos, por isso sem limiar o híbrido nunca responde "não encontrei". O limiar (`v.dist <= τ`) só se aplica a documentos que o texto não trouxe. Varrido no conjunto de avaliação (`--sweep`; "falhadas" = perguntas com resposta sem todos os esperados no top 5):
+
+| τ | recall@5 | MRR | Falsos positivos | Falhadas (35) |
+|---|---|---|---|---|
+| sem limiar | 0,962 | 0,943 | 1,00 | 3 |
+| 0,10 a 0,12 | 0,757 | 0,836 | 0,55 | 12 |
+| 0,13 a 0,14 | 0,800 | 0,871 | 0,55 | 11 |
+| 0,15 | 0,886 | 0,929 | 0,85 | 7 |
+| 0,17 | 0,886 | 0,929 | 0,95 | 7 |
+| 0,19 | 0,914 | 0,929 | 1,00 | 5 |
+| 0,195 | 0,943 | 0,943 | 1,00 | 4 |
+| 0,205 | 0,952 | 0,943 | 1,00 | 3 |
+| 0,21 a 0,30 | 0,962 | 0,943 | 1,00 | 3 |
+
+**Resultado: o limiar não separa respostas de ruído neste modelo.** As distâncias dos documentos certos que só o vetor trouxe vão de 0,12 a 0,22, e as dos documentos irrelevantes das perguntas sem resposta, de 0,12 a 0,20: sobrepõem-se. Qualquer τ que reduza os falsos positivos (até 0,55, igual ao texto) custa 8 a 9 perguntas com resposta; os τ que perdem no máximo 1 pergunta (a partir de 0,195) não reduzem os falsos positivos. Regra aplicada: o maior corte de falsos positivos perdendo no máximo uma pergunta com resposta, com folga para o lado permissivo. Fica **τ = 0,23** por omissão para `Xenova/multilingual-e5-small@761b726dd34f` (chave: modelo e revisão, em `embeddings/index.ts`; `EMBEDDINGS_MAX_DISTANCE` sobrepõe). Corta só o que está muito longe e não muda nenhuma métrica: **o mecanismo existe, mas não tem efeito com o e5-small** (nenhum documento do conjunto passa de 0,23). É uma salvaguarda para outro modelo, não uma solução para o "não encontrei". Os falsos positivos do texto também existem (a pesquisa por termos alternativos devolve documentos só com um termo comum).
+
+### Custos medidos (máquina de desenvolvimento, CPU, modelo já em cache)
+
+- Embedding de uma pergunta com o modelo local: 8 a 22 ms em média (p95 10 a 48 ms; várias corridas, há ruído). Com o `fake`, 0,1 ms. A pesquisa tem tempo limite de 2 s (`EMBEDDINGS_QUERY_TIMEOUT_MS`): ao fim disso responde só por texto.
+- Indexar o corpus de avaliação (25 pedaços) com o modelo local: 5 a 17 s, quase tudo carregamento do modelo.
+- Memória e CPU do modelo no Railway: não medidos. O ficheiro do modelo tem cerca de 120 MB e o processo que o carrega precisa de algumas centenas de MB de RAM (estimativa, a confirmar no staging). Carrega-se uma vez por processo: a `api` carrega-o em segundo plano no arranque (e fica residente, porque nunca adormece), e o `jobs` em cada execução do `index_archive`.
+- O modelo descarrega-se do Hugging Face **em tempo de execução**, na primeira utilização, para `EMBEDDINGS_CACHE_DIR`. Sem volume persistente montado nessa pasta repete-se a cada deploy e a cada execução do `jobs`: o volume na `api` e no `jobs` é condição para ligar o RAG (`docs/staging.md`).
+- Voyage (`voyage-4`, 0,06 USD por milhão de tokens): indexar o arquivo inteiro, 1 a 2 milhões de tokens, custa 0,06 a 0,12 USD uma vez (dentro dos 200 milhões gratuitos), e cada pergunta custa uma fração de cêntimo. O custo não é razão para preferir o `local`; a razão é a privacidade (texto dos documentos a sair para um segundo fornecedor, pergunta 7 deste ADR).
+
+### Proposta (para o João decidir)
+
+**Aceite pelo João a 16/12/2026:** ligar o RAG no staging com o driver `local` (`RAG_ENABLED=true`, `EMBEDDINGS_DRIVER=local`), com volume persistente para o modelo na `api` e no `jobs`. O valor por omissão no código continua `false`. Para a produção falta medir a memória no staging e aceitar que, com o RAG ligado, a pesquisa nunca responde "não encontrei" (item 4).
+
+1. **Ligar `RAG_ENABLED` no staging**, mantendo `false` por omissão no código até o João decidir. No conjunto de avaliação o `hybrid-local` ganha ao texto em tudo o que mede nas perguntas com resposta (recall@5 de 0,73 para 0,96, MRR de 0,81 para 0,94) e perde nos falsos positivos (1,0 contra 0,55; o limiar não resolve, ver acima). O conjunto é pequeno e fictício, e as perguntas foram escritas para testar o texto: o resultado indica a direção, não garante o ganho com os documentos reais.
+2. **Driver `local`** como primeira escolha: ganha ao texto sem enviar dados para fora do servidor e sem depender da resposta do Salvador sobre um segundo fornecedor (Voyage AI, pergunta 7 deste ADR). O `voyage` não foi medido (sem chave); só vale a pena se o Salvador aceitar o fornecedor e o `local` ficar curto com os documentos reais (`pnpm eval:archive --mode hybrid --driver voyage`).
+3. **Pré-condições já cumpridas no código:** tempo limite de 2 s da pergunta com recaída para texto, carregamento do modelo no arranque da `api` em segundo plano, limiar de distância por modelo e revisão, e revisão do modelo fixada e gravada nos pedaços.
+4. **Falta antes de ligar em produção:** volume persistente em `EMBEDDINGS_CACHE_DIR` na `api` e no `jobs`; medir a memória da `api` e do `jobs` no staging com o modelo carregado; e o João aceitar que, com o RAG ligado, a pesquisa nunca responde "não encontrei" (o limiar não o resolve). A forma de o Claude o assinalar é o campo `via` de cada resultado de `search_archive`: `"significado"` quando só o ramo vetorial trouxe o documento (correspondência aproximada, que a descrição da ferramenta manda dizer ao utilizador) e `"texto"` quando o texto o trouxe.
+
 ## Fontes
 
 Todas consultadas a 2026-12-14.

@@ -20,6 +20,7 @@
     "db:app-role:built": "node --env-file-if-exists=../.env dist/db/cli.js app-role",
     "seed:staging:built": "node --env-file-if-exists=../.env dist/seed/cli.js staging",
     "seed:export:built": "node --env-file-if-exists=../.env dist/seed/cli.js export",
+    "eval:archive": "tsx --env-file-if-exists=../.env src/eval/archive-eval-cli.ts",
     "dataset:build": "tsx --env-file-if-exists=../.env src/seed/dataset-cli.ts"
   },
   "dependencies": {
@@ -27,6 +28,7 @@
     "@aws-sdk/client-s3": "3.1190.0",
     "@aws-sdk/s3-request-presigner": "3.1190.0",
     "@hono/node-server": "2.1.12",
+    "@huggingface/transformers": "4.3.2",
     "@lhncbc/ucum-lhc": "8.0.1",
     "@modelcontextprotocol/hono": "2.0.2",
     "@modelcontextprotocol/server": "2.5.0",

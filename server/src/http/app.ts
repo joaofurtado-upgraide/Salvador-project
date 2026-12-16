@@ -6,6 +6,7 @@ import { Hono, type Context } from "hono";
 import type { Config } from "../config.js";
 import type { Db } from "../db/db.js";
 import type { OnDocumentStored } from "../domain/originals.js";
+import type { SearchDeps } from "../domain/archive.js";
 import { errorCode, log } from "../log.js";
 import type { OriginalStore } from "../store/original-store.js";
 import { createMcpServer } from "../mcp/server.js";
@@ -32,6 +33,8 @@ export interface AppDeps {
   now?: () => Date;
   /** Armazenamento dos originais: construído uma vez (o driver Drive serializa por instância). */
   store?: OriginalStore;
+  /** Pesquisa por significado no arquivo (embedder, tempo limite, limiar); só se RAG_ENABLED=true. */
+  rag?: SearchDeps;
   /** Gancho "documento guardado"; a leitura (D4) liga-se aqui. */
   onDocumentStored?: OnDocumentStored;
 }
@@ -154,6 +157,7 @@ export function createApp(deps: AppDeps): Hono {
       createMcpServer({
         db,
         store: deps.store,
+        rag: deps.rag,
         onDocumentStored: deps.onDocumentStored,
         ...(deps.now ? { now: deps.now } : {}),
       }),

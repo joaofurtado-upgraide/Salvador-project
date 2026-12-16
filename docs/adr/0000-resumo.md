@@ -12,8 +12,9 @@ Estas decisões prevalecem sobre o texto original dos ADR.
 2. **Não há demo de Natal com dados fictícios.** Em vez dela, um **MVP** que valida as funcionalidades principais num ambiente de **staging** no Railway, testado no iPhone e na conta Claude do João, com dados gerados. O setup com o utilizador final vem depois do MVP validado (0001, 0003, 0007).
 3. **Servidor em TypeScript** (0002).
 4. **O RAG fica dentro do âmbito do projeto:** primeiro a pesquisa de texto, depois o RAG híbrido com avaliação (0005).
-5. **Os termos da Oura ficam para o Salvador responder** (perguntas-salvador.md, 0004). A 15/12/2026 o Salvador confirmou a restrição da Oura e o fluxo OAuth da Whoop, que já usa; os passos ficaram no 0004. Depois da research sobre um MCP pessoal de wearables (post no Reddit), o João aceitou: manter a opção A com a Oura dependente de autorização escrita; afinar o pedido à Oura (secção 2(a)(i) e base dos serviços alojados); o conector "Health Hub" é sempre adicionado por nós no setup; testes de contrato às datas da API da Oura na iteração 4.
+5. **Os termos da Oura não bloqueiam: o João assume o risco** (0004). O historial da decisão: A 15/12/2026 o Salvador confirmou a restrição da Oura e o fluxo OAuth da Whoop, que já usa; os passos ficaram no 0004. Depois da research sobre um MCP pessoal de wearables (post no Reddit), o João aceitou: manter a opção A com a Oura dependente de autorização escrita; afinar o pedido à Oura (secção 2(a)(i) e base dos serviços alojados); o conector "Health Hub" é sempre adicionado por nós no setup; testes de contrato às datas da API da Oura na iteração 4. **Mais tarde, no mesmo dia, o João decidiu que a restrição da Oura não bloqueia o projeto:** com um único utilizador, assume o risco. A Oura entra como a Whoop, sem esperar por autorização nem enviar pedido à Oura; `OURA_ENABLED` fica só como interruptor de emergência, ligado por omissão (0004).
 6. **Originais no Google Drive** do Workspace do utilizador, com o bucket como plano B (0008). A cópia diária para o R2 não se implementa já: reavalia-se mais à frente se é necessária.
+7. **Widgets do Claude no ecrã principal** (aceite a 15/12/2026, 0007): não substituem o artefacto. Testam-se no iPhone do João junto com a validação do iPhone (INF-5). Se passarem, há um widget "Hoje" opcional, só de leitura, criado no setup, fora do MVP: sem escritas, números só pelo conector, sem o tamanho pequeno.
 
 Ficam como propostas por omissão, sem objeção: chave fixa no conector com OAuth como plano B (0002); frase do dia gerada quando chegam os dados da noite, o mais tardar às 11:00 (0004); restantes decisões dos ADR 0003, 0004 e 0006.
 
@@ -28,6 +29,7 @@ Validado em staging com o iPhone e a conta Claude do João, com dados gerados.
    - D3: upload pelo atalho "Guardar no Health Hub".
    - D4: leitura de análises com confirmação por documento.
    - `search_archive` com pesquisa de texto; o RAG híbrido vem a seguir, dentro do projeto.
+   - Resultado da avaliação do RAG híbrido (iteração 3): `hybrid-local` ganha ao texto (recall@5 0,73 para 0,96), mas com 100% de falsos positivos (o limiar de distância não os reduz sem perder respostas); **aceite a 16/12/2026: o RAG fica ligado no staging** com o driver `local` e um volume para o modelo; o código continua com `false` por omissão (0005, "Resultado da avaliação").
 5. **Frase do dia (D5):** gerada pelo LLM.
 6. **Artefacto:** os ecrãs E1 a E4 (Hoje, Métrica, Análises, Suplementos), a ler do staging.
 7. **Fora do MVP:**
@@ -81,7 +83,7 @@ O artefacto não fala com o servidor por `fetch`: tudo passa pelo conector, incl
 | 0001 | Claude como interface (conversa, voz, artefacto), servidor próprio ligado por conector MCP remoto, Atalhos por REST. Conta Claude em plano Pro no mínimo; a lógica vive no servidor. |
 | 0002 | TypeScript com o SDK MCP oficial 2.x e Hono; Streamable HTTP sem estado num único `POST /mcp`; chave fixa em cabeçalho, com OAuth como plano B. 15 ferramentas de leitura em "Always allow" e 15 de escrita em "Always ask". |
 | 0003 | Railway em Amesterdão: `api` sem adormecer, Postgres oficial (já traz pgvector) e `jobs`; ambiente `staging` para o MVP. Originais no Drive (0008), com o bucket como plano B; cópia para o R2 a reavaliar. Plano Hobby no staging, Pro antes do primeiro dado real. |
-| 0004 | Integração direta com as APIs da Whoop e da Oura, por polling (05:00, janela das 06:30 às 11:00, 13:00). Média só em medidas físicas comparáveis; scores de marca separados. Demo com gerador determinístico. A Oura real depende dos termos. |
+| 0004 | Integração direta com as APIs da Whoop e da Oura, por polling (05:00, janela das 06:30 às 11:00, 13:00). Média só em medidas físicas comparáveis; scores de marca separados. Demo com gerador determinístico. A Oura liga-se como a Whoop; o João assume o risco dos termos (15/12/2026). |
 | 0005 | Leitura: o LLM lê o PDF ou a imagem e devolve JSON por schema; código determinístico verifica e converte unidades. Pesquisa: texto do Postgres primeiro; RAG híbrido (tsvector + pgvector) a seguir, dentro do projeto, com avaliação e flag. |
 | 0006 | Atalhos do iPhone com `GET /v1/due`, `POST /v1/intake` e `POST /v1/documents`; aviso em dois passos; toda a lógica no servidor. Plano B: Web Push. Fora da demo. |
 | 0007 | Um artefacto que lê do servidor de staging pelo MCP desde o início; o dataset embutido fica só para desenvolvimento da UI. Upload por `upload_document`, dossiê em PDF com pdfmake. |
@@ -89,7 +91,7 @@ O artefacto não fala com o servidor por `fetch`: tudo passa pelo conector, incl
 
 ## Os 5 maiores riscos
 
-1. **Termos da API da Oura.** O acordo em vigor desde 8/6/2026 proíbe usar a API para dar dados a um modelo de AI e limita o que se pode guardar, mesmo com consentimento do utilizador. Sem autorização escrita da Oura, a parte Oura não pode ser ligada. Não afeta a demo. Ação: escrever à Oura esta semana; plano alternativo só com a Whoop (0004).
+1. **Termos da API da Oura (risco aceite).** O acordo em vigor desde 8/6/2026 proíbe usar a API para dar dados a um modelo de AI e limita o que se pode guardar. A 15/12/2026 o João decidiu que isto não bloqueia o projeto: um só utilizador, os próprios dados, risco assumido. Pior cenário: a Oura revoga o acesso e perde-se a sincronização. Ação: `OURA_ENABLED` como interruptor de emergência; se isso acontecer, fica-se só com a Whoop (0004).
 2. **iPhone por validar.** O Félix testou em Android. Falta confirmar na app iOS: conector e voz em português, autorização de escrita durante a voz, e o artefacto a chamar o conector (a documentação só o descreve na web e no desktop). Ação: teste do primeiro dia num iPhone; o modo demo embutido é a rede de segurança (0001, 0002, 0007).
 3. **Prazo.** Faltam menos de 10 dias e as estimativas somadas (artefacto 5 a 6 dias, servidor e ferramentas 2 a 3, dados fictícios e testes) passam esse número para uma pessoa. A parte de conversa da demo precisa do servidor e do conector ligados; só o artefacto é independente. Ação: fechar as perguntas A1 a A6 e B1 já e dar prioridade ao artefacto em modo demo.
 4. **A confirmação de escrita depende de definições na conta dele.** Com a conversa em modo Auto, ou com um "Always allow" dado por engano, o toque de confirmação desaparece sem aviso. Ação: "Always ask" explícito em cada escrita, verificação no setup, registo de auditoria (0002).
@@ -108,9 +110,27 @@ A seguir a estes: um valor de análise mal lido que passe as verificações (000
 7. **Fluxo 7.** O ditado do artefacto não existe no iPhone; a voz é a da conversa. A "tarefa agendada que atualiza o artefacto" deixa de ser precisa.
 8. **Secção 9 (segurança e dados).** A cópia de segurança diária exige o plano Pro do Railway e uma cópia externa. Os originais são encriptados por nós e abertos pela API. Entidades novas: perfil e medicação, notas, treinos, versões de suplementos; o documento ganha os estados "por ler", "rejeitado" e "erro de leitura".
 9. **S3 e fluxo 5.** No iOS 18 a 26 são 17 automações criadas à mão; no iOS 27.2 vão dentro do atalho. O aviso passa a ter dois passos, e o mesmo atalho corre por voz.
-10. **Secção 11 (por confirmar).** Acrescentar: autorização da Oura para uso dos dados com AI; como a pasta do Google Drive chega ao servidor no setup.
+10. **Secção 11 (por confirmar).** Acrescentar: como a pasta do Google Drive chega ao servidor no setup.
 
 ## Sem ADR, por decidir
 
 - Frase do dia: prompt, modelo, custo e como se avalia. Nenhum ADR a trata; só a hora ficou decidida.
 - Política de privacidade e texto do consentimento, que a Whoop, a Oura e o 0003 pedem.
+
+## Decisões de implementação por confirmar (iterações 2 e 3)
+
+Tomadas durante o desenvolvimento para não parar o trabalho. São **Proposta** até o João as aceitar; o registo completo, com o custo de cada uma, está em `.superpowers/sdd/iteracao-2/progress.md` e `iteracao-3/progress.md`.
+
+- `confirm_document` exige `extraction_id` (ele confirma exatamente o que viu) e só leva marcadores sem sinais, salvo `accept_flagged`.
+- Leitura por LLM: limite de 8 min por chamada, sem novas tentativas do SDK, lease de 15 min.
+- `date_inferred` só quando a data do documento foi inferida; um marcador sem data herda a do documento.
+- Regra única para "fora da referência" (`refStatus`), igual em TypeScript e em SQL; o sinal H/L do laboratório só conta sem referência numérica.
+- Ecrã Hoje: mostra o último valor até 7 dias antes, com a data a que se refere, para não ficar vazio de manhã.
+- Frase do dia: uma frase por métrica que falha a guarda duas vezes é descartada; "risco", "grave" e "febre" passam da guarda para proibição no prompt.
+- Gráficos de análises usam o valor e a referência originais, só na unidade da última colheita.
+- O dataset da demo tem uma frase do dia fixa.
+- Lote de fotos: o primeiro ficheiro é o documento principal e as páginas seguintes ficam ligadas a ele.
+- Chaves dos marcadores iguais às do gerador (`hs_crp`); "testosterona" e "vitamina D" sem qualificação = total e 25-OH.
+- RAG: falhas de indexação por texto com no máximo 3 tentativas, que expiram ao fim de 7 dias; uma falha do embedder inteiro (sonda no início de cada execução) regista `skipped`/`not_configured` e não conta contra os textos; o limiar de distância existe mas não separa respostas de ruído com o e5-small (0005).
+- RAG: cada resultado de `search_archive` diz `via: "texto" | "significado"`, e o Claude avisa que os resultados por significado são aproximados; o pedaço das análises leva o resumo sem algarismos (corta também os de nomes como "COVID-19").
+- RAG: reindexar apaga só os pedaços do mesmo modelo.

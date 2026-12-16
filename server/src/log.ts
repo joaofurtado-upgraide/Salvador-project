@@ -11,6 +11,7 @@ export const ALLOWED_LOG_KEYS = [
   "result",
   "count",
   "cost_usd",
+  "model",
   "error_code",
   "request_id",
   "migration",

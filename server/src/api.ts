@@ -8,6 +8,7 @@ import { assertServiceConfig } from "./http/startup.js";
 import { errorCode, log } from "./log.js";
 import { createLlmClient, readModel } from "./llm/index.js";
 import { createReadTrigger } from "./domain/reading/trigger.js";
+import { createRagSearch, warmUp } from "./embeddings/index.js";
 import { createOriginalStore } from "./store/index.js";
 import { TOOLS } from "./mcp/tools/index.js";
 
@@ -18,10 +19,14 @@ function main(): void {
   // Uma só instância: o driver Drive serializa os puts por instância.
   const store = createOriginalStore(config);
   const llm = createLlmClient(config);
+  const rag = createRagSearch(config);
+  // O modelo local carrega-se já, em segundo plano: o arranque não espera e a 1.ª pergunta não paga.
+  if (rag?.embedder) warmUp(rag.embedder);
   const app = createApp({
     config,
     db,
     store,
+    ...(rag ? { rag } : {}),
     // Depois do upload, a leitura arranca em segundo plano (sem chave da Anthropic, fica para o job).
     onDocumentStored: createReadTrigger(
       llm ? { db, store, llm, model: readModel(config) } : undefined,

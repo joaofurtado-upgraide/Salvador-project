@@ -149,6 +149,12 @@ Ligar o Claude diretamente a um servidor MCP de cada marca, ou pedir a ele que e
 >
 > **Aceite (decisão do João, 2026-12-15):** as propostas 1, 2, 4 e 5. A proposta 3 (Freddy como plano B para a Oura) não foi aceite e fica só registada.
 
+> **Atualização 2026-12-15 (decisão do João, prevalece sobre as anteriores):** a restrição da secção 4(d) deixa de bloquear a Oura. O João assume o risco: o produto tem um único utilizador, que consulta os seus próprios dados, e há serviços que já fazem o mesmo em público. O pior cenário realista é a Oura revogar o acesso à API; perde-se a sincronização, não os dados já guardados.
+> - A Oura entra como a Whoop: opção A, integração direta, na iteração 4.
+> - Já não se espera por autorização escrita da Oura, e o pedido à Oura deixa de ser preciso (a proposta 2 cai).
+> - `OURA_ENABLED` fica como interruptor de emergência, ligado por omissão, para desligar a Oura sem deploy se a Oura revogar o acesso.
+> - O repositório [mitchhankins01/oura-ring-mcp](https://github.com/mitchhankins01/oura-ring-mcp) serve só de referência de leitura: não tem licença (consultado a 15/12/2026), por isso não se copia código.
+
 **Opção A: integração direta com as APIs oficiais da Whoop e da Oura, por polling agendado no servidor, com apps de developer próprias e OAuth.** Os webhooks (opção B) ficam para uma segunda fase, se a frescura dos dados de manhã o justificar. Os agregadores ficam de fora: custam centenas de dólares por mês para poupar poucos dias de trabalho e não resolvem nem o registo na Whoop nem os termos da Oura.
 
 Para a demo de 24/12 não há integração real: um gerador determinístico produz 3 meses de dados fictícios das duas marcas, no formato das APIs e no formato normalizado (ver abaixo).

@@ -4,7 +4,9 @@ import { z } from "zod";
 import type { Db, Queryable } from "../db/db.js";
 import type { OriginalStore } from "../store/original-store.js";
 import { StoreError } from "../store/original-store.js";
-import { log } from "../log.js";
+import { EmbeddingsError, type Embedder } from "../embeddings/embedder.js";
+import { embedWithTimeout } from "../embeddings/index.js";
+import { errorCode, log } from "../log.js";
 import { fitToBudget } from "./budget.js";
 import { DomainError } from "./errors.js";
 import { findMarker, normalizeName } from "./markers/dictionary.js";
@@ -78,7 +80,8 @@ export const getDocumentLinkInput = z.strictObject({
 
 // Documentos e notas numa só forma. Datas: a do documento, ou a de receção/criação em Lisboa.
 // As páginas secundárias de um lote ficam de fora (a principal mostra o número de páginas).
-const CATALOGO = `
+// Exportado para a indexação do RAG reutilizar o mesmo catálogo.
+export const CATALOGO = `
   cat as (
     select d.id, 'document'::text as kind, ds.doc_type as type,
            coalesce(ds.doc_date, (d.received_at at time zone 'Europe/Lisbon')::date) as day,
@@ -162,17 +165,51 @@ export interface SearchHit {
   origin: string;
   status: string | null;
   snippet: string;
-  /** texto: excerto do documento; resumo: resumo gerado pela AI (o termo não está no texto). */
-  snippet_source: "texto" | "resumo";
+  /**
+   * texto: excerto do documento; resumo: resumo gerado pela AI (o termo não está no texto);
+   * pedaço: o documento veio da pesquisa por significado e o excerto é o pedaço mais próximo.
+   */
+  snippet_source: "texto" | "resumo" | "pedaço";
+  /**
+   * texto: o documento veio do ramo de texto (também quando os dois ramos o trouxeram);
+   * significado: só o ramo vetorial o trouxe, é uma correspondência aproximada.
+   */
+  via: "texto" | "significado";
 }
 
 export interface SearchResult {
   query: string;
   /** all: todos os termos presentes; any: nenhum documento tinha todos, vieram os que têm algum. */
   match: "all" | "any";
+  /** text: só pesquisa por texto; hybrid: texto e significado (RAG) fundidos por RRF. */
+  retrieval: "text" | "hybrid";
   count: number;
   results: SearchHit[];
 }
+
+export interface SearchDeps {
+  /** Embedder da pergunta; só vem com RAG_ENABLED=true. Sem ele a pesquisa é só por texto. */
+  embedder?: Embedder | undefined;
+  /** Tempo máximo do embedding da pergunta (omissão 2 s); ao fim disto a pesquisa fica por texto. */
+  timeoutMs?: number | undefined;
+  /** Distância de cosseno máxima para um documento que só o ramo vetorial trouxe; sem valor, nenhuma. */
+  maxDistance?: number | undefined;
+  /** Só para testes: documentos do ramo de texto que entram na fusão (omissão: TEXT_CANDIDATES). */
+  textCandidates?: number | undefined;
+  /**
+   * Só para a avaliação: recebe, por documento devolvido, a distância do melhor pedaço (null se não
+   * tem) e se veio do texto. Nunca vai na resposta da ferramenta.
+   */
+  debug?: { hits: { id: string; dist: number | null; in_text: boolean }[] } | undefined;
+}
+
+export const QUERY_TIMEOUT_MS = 2000;
+
+/** Constante do Reciprocal Rank Fusion e número de pedaços do ramo vetorial (ADR 0005). */
+export const RRF_K = 60;
+export const VECTOR_CHUNKS = 50;
+/** Documentos do ramo de texto que entram na fusão. */
+const TEXT_CANDIDATES = 50;
 
 interface HitRow {
   id: string;
@@ -190,6 +227,11 @@ interface HitRow {
   h_raw: string;
   h_ua: string;
   h_simple: string;
+  /** Só na pesquisa híbrida: o documento tem correspondência de texto; e o melhor pedaço. */
+  in_text?: boolean;
+  chunk?: string | null;
+  /** Distância de cosseno do melhor pedaço (só na híbrida; null se o documento não tem pedaço). */
+  dist?: number | null;
 }
 
 const HL = "StartSel=«, StopSel=», MaxWords=35, MinWords=15, MaxFragments=2, FragmentDelimiter= … ";
@@ -309,7 +351,154 @@ async function procurar(
   return r.rows;
 }
 
-function excerto(r: HitRow): { snippet: string; source: "texto" | "resumo" } {
+/**
+ * Pesquisa híbrida numa só query: ranking de texto (por documento, 50 melhores) e ranking vetorial
+ * (distância de cosseno aos pedaços do modelo atual, 50 melhores pedaços, o melhor por documento),
+ * fundidos por RRF com k=60. Só conta o texto mais recente de cada documento ou nota. Os mesmos
+ * filtros aplicam-se aos dois ramos. Desempate igual ao do texto: data, tipo, título, id.
+ */
+async function procurarHibrido(
+  db: Queryable,
+  input: z.output<typeof searchArchiveInput>,
+  termos: Termos,
+  modo: "all" | "any",
+  embedder: Embedder,
+  vetor: number[],
+  maxDistance: number | undefined,
+  textCandidates: number = TEXT_CANDIDATES,
+): Promise<HitRow[]> {
+  const params: unknown[] = [];
+  const pt = tsqueryExpr("portuguese", termos, modo, true, params);
+  const sp = tsqueryExpr("simple", termos, modo, true, params);
+  const ptRaw = tsqueryExpr("portuguese", termos, modo, false, params);
+  const filtros = where(input, params);
+  // Termos com "-" excluem também no ramo vetorial (o significado não pode trazer o que se excluiu).
+  const excluidos = termos.negados
+    .map((n) => {
+      params.push(n);
+      const ph = `arquivo.f_unaccent($${params.length})`;
+      return `and not (a.tsv @@ websearch_to_tsquery('portuguese', ${ph})
+                  or a.tsv_simple @@ websearch_to_tsquery('simple', ${ph}))`;
+    })
+    .join("\n          ");
+  params.push(`[${vetor.join(",")}]`);
+  const pVetor = `$${params.length}`;
+  params.push(embedder.model);
+  const pModelo = `$${params.length}`;
+  params.push(input.limit);
+  const pLimite = `$${params.length}`;
+  // Documentos que só o ramo vetorial trouxe têm de estar perto; os do texto ficam sempre.
+  let limiar = "";
+  if (maxDistance !== undefined) {
+    params.push(maxDistance);
+    limiar = `where t.id is not null or v.dist <= $${params.length}::float8`;
+  }
+  const maisRecente = (a: string) => `not exists (
+              select 1 from arquivo.archive_text b
+               where coalesce(b.document_id, b.note_id) = coalesce(${a}.document_id, ${a}.note_id)
+                 and (b.created_at, b.id) > (${a}.created_at, ${a}.id))`;
+  const r = await db.query<HitRow>(
+    `with ${CATALOGO},
+     q as (select ${pt} as pt, ${sp} as sp),
+     texto as (
+       select cat.id,
+              row_number() over (order by greatest(ts_rank(a.tsv, q.pt), ts_rank(a.tsv_simple, q.sp)) desc,
+                                          cat.day desc, cat.kind, a.title, cat.id) as pos
+         from arquivo.archive_text a
+         join cat on cat.id = coalesce(a.document_id, a.note_id)
+         cross join q
+        where (a.tsv @@ q.pt or a.tsv_simple @@ q.sp)
+          and ${maisRecente("a")}
+          ${filtros}
+        order by pos
+        limit ${Math.max(1, Math.trunc(textCandidates))}
+     ),
+     pedacos as (
+       select cat.id, c.content, c.ordinal, c.embedding <=> ${pVetor}::vector as dist,
+              cat.day, cat.kind, a.title
+         from derivados.archive_chunk c
+         join arquivo.archive_text a on a.id = c.archive_text_id
+         join cat on cat.id = coalesce(c.document_id, c.note_id)
+        where c.model = ${pModelo}
+          and ${maisRecente("a")}
+          ${excluidos}
+          ${filtros}
+        order by dist, cat.day desc, cat.kind, a.title, cat.id, c.ordinal
+        limit ${VECTOR_CHUNKS}
+     ),
+     melhor as (
+       select distinct on (id) id, content, dist, day, kind, title
+         from pedacos
+        order by id, dist, ordinal
+     ),
+     vetorial as (
+       select id, content, dist, row_number() over (order by dist, day desc, kind, title, id) as pos from melhor
+     ),
+     fundido as (
+       select coalesce(t.id, v.id) as id,
+              coalesce(1.0 / (${RRF_K} + t.pos), 0) + coalesce(1.0 / (${RRF_K} + v.pos), 0) as score,
+              (t.id is not null) as in_text, v.content as chunk, v.dist::float8 as dist
+         from texto t full join vetorial v on v.id = t.id
+         ${limiar}
+     ),
+     hit as (
+       select cat.id, cat.kind, cat.type, to_char(cat.day, 'YYYY-MM-DD') as date, cat.status,
+              cat.lab, cat.doctor_name, cat.specialty, cat.filename,
+              a.title, a.body, a.summary_pt, f.score,
+              -- a correspondência de texto vê-se no texto final, não na posição no top do ramo de texto
+              (f.in_text or exists (
+                select 1 from q where a.tsv @@ q.pt or a.tsv_simple @@ q.sp)) as in_text,
+              f.chunk, f.dist, cat.day
+         from fundido f
+         join cat on cat.id = f.id
+         join arquivo.archive_text a on a.id = (
+           select l.id from arquivo.archive_text l
+            where coalesce(l.document_id, l.note_id) = cat.id
+            order by l.created_at desc, l.id desc limit 1)
+        order by f.score desc, cat.day desc, cat.kind, a.title, cat.id
+        limit ${pLimite}
+     )
+     select hit.id, hit.kind, hit.type, hit.date, hit.status, hit.lab, hit.doctor_name,
+            hit.specialty, hit.filename, hit.title, hit.body, hit.summary_pt,
+            hit.in_text, hit.chunk, hit.dist,
+            ts_headline('portuguese', hit.body, ${ptRaw}, '${HL}') as h_raw,
+            ts_headline('portuguese', arquivo.f_unaccent(hit.body), q.pt, '${HL}') as h_ua,
+            ts_headline('simple', arquivo.f_unaccent(hit.body), q.sp, '${HL}') as h_simple
+       from hit cross join q
+      order by hit.score desc, hit.day desc, hit.kind, hit.title, hit.id`,
+    params,
+  );
+  return r.rows;
+}
+
+/** Corpo de um pedaço (depois do cabeçalho de contexto, separado por linha em branco); '' se só tem cabeçalho. */
+function corpoDoPedaco(chunk: string): string {
+  const i = chunk.indexOf("\n\n");
+  return i >= 0 ? chunk.slice(i + 2).trim() : "";
+}
+
+const cortar = (t: string): string => (t.length > 240 ? `${t.slice(0, 240)} …` : t);
+
+/**
+ * Excerto de um documento que só veio do ramo vetorial. O resumo gerado pela AI mantém a origem
+ * (snippet_source "resumo", com prefixo): é o caso das análises, cujo único pedaço é o resumo, e
+ * dos pedaços que só têm cabeçalho. Nunca se devolve o cabeçalho.
+ */
+function excertoDoVetor(
+  r: HitRow,
+  chunk: string,
+): { snippet: string; source: SearchHit["snippet_source"] } {
+  const corpo = corpoDoPedaco(chunk);
+  const resumo = r.summary_pt?.trim() ?? "";
+  if (corpo !== "" && !(resumo !== "" && corpo === resumo)) {
+    return { snippet: cortar(corpo), source: "pedaço" };
+  }
+  if (resumo !== "") return { snippet: PREFIXO_RESUMO + cortar(resumo), source: "resumo" };
+  return { snippet: r.title ?? r.filename ?? "Sem título", source: "texto" };
+}
+
+function excerto(r: HitRow): { snippet: string; source: SearchHit["snippet_source"] } {
+  if (r.in_text === false && r.chunk) return excertoDoVetor(r, r.chunk);
   for (const h of [r.h_raw, r.h_ua, r.h_simple]) {
     if (h.includes(MARCA)) return { snippet: h, source: "texto" };
   }
@@ -339,9 +528,51 @@ async function semPalavrasVazias(db: Queryable, t: Termos): Promise<Termos> {
   return grupos.length === 0 ? t : { ...t, grupos };
 }
 
+/**
+ * Vetor da pergunta, se a pesquisa híbrida estiver disponível: há embedder e há pedaços do seu
+ * modelo. Uma falha do embedder regista só um código e devolve undefined (a pesquisa fica por texto).
+ */
+/** A pergunta para o embedding: sem os termos excluídos (-x) e sem aspas (o texto natural). */
+export function textoParaEmbedding(query: string): string {
+  const termos = (query.match(/-?"[^"]*"|-?\S+/g) ?? [])
+    .filter((t) => !(t.startsWith("-") && t.length > 1))
+    .map((t) => t.replace(/"/g, " ").trim())
+    .filter((t) => t !== "");
+  return termos.length > 0 ? termos.join(" ") : query;
+}
+
+async function vetorDaPergunta(
+  db: Queryable,
+  deps: SearchDeps,
+  query: string,
+): Promise<number[] | undefined> {
+  const embedder = deps.embedder;
+  if (!embedder) return undefined;
+  try {
+    const tem = await db.query("select 1 from derivados.archive_chunk where model = $1 limit 1", [
+      embedder.model,
+    ]);
+    if (!tem.rowCount) return undefined;
+    const v = (
+      await embedWithTimeout(
+        embedder,
+        [textoParaEmbedding(query)],
+        "query",
+        deps.timeoutMs ?? QUERY_TIMEOUT_MS,
+      )
+    )[0];
+    if (!v || v.length === 0) throw new EmbeddingsError("embeddings_bad_response");
+    return v;
+  } catch (erro) {
+    log.warn("archive.search_embed_failed", { error_code: errorCode(erro) });
+    return undefined;
+  }
+}
+
 export async function searchArchive(
   db: Db,
   input: z.output<typeof searchArchiveInput>,
+  deps: SearchDeps = {},
 ): Promise<SearchResult> {
   const termos = await semPalavrasVazias(db, termosDaPesquisa(input.query));
   if (termos.grupos.length === 0) {
@@ -355,6 +586,29 @@ export async function searchArchive(
   if (linhas.length === 0 && termos.grupos.length > 1) {
     match = "any";
     linhas = await procurar(db, input, termos, "any");
+  }
+  let retrieval: SearchResult["retrieval"] = "text";
+  const vetor = await vetorDaPergunta(db, deps, input.query);
+  if (vetor && deps.embedder) {
+    try {
+      linhas = await procurarHibrido(
+        db,
+        input,
+        termos,
+        match,
+        deps.embedder,
+        vetor,
+        deps.maxDistance,
+        deps.textCandidates,
+      );
+      retrieval = "hybrid";
+      deps.debug?.hits.push(
+        ...linhas.map((l) => ({ id: l.id, dist: l.dist ?? null, in_text: l.in_text === true })),
+      );
+    } catch (erro) {
+      // Nunca falha a pesquisa: fica o resultado de texto.
+      log.warn("archive.search_hybrid_failed", { error_code: errorCode(erro) });
+    }
   }
   if (linhas.length === 0) {
     // Tabela de operação (QR): texto e filtros da pesquisa, nunca para logs. Nunca falha a pesquisa.
@@ -380,9 +634,10 @@ export async function searchArchive(
       status: r.status,
       snippet: e.snippet,
       snippet_source: e.source,
+      via: r.in_text === false ? "significado" : "texto",
     };
   });
-  return { query: input.query, match, count: results.length, results };
+  return { query: input.query, match, retrieval, count: results.length, results };
 }
 
 // ---------- lista ----------

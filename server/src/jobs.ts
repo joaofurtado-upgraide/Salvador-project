@@ -1,5 +1,5 @@
 // Entrada do serviço jobs: o Railway corre-o de 15 em 15 minutos (UTC) e ele decide, pela hora
-// de Europe/Lisbon, que tarefas correm. `close_day`, `daily_insight` e `read_documents` correm a
+// de Europe/Lisbon, que tarefas correm. `close_day`, `daily_insight`, `read_documents` e `index_archive` correm a
 // sério; as outras ainda só se registam como 'skipped'.
 import { pathToFileURL } from "node:url";
 import { loadConfig } from "./config.js";
@@ -15,7 +15,10 @@ import {
 import { hasOkJobRun, recordJobRun } from "./domain/jobs.js";
 import { abandonStuckReads } from "./domain/reading/claim.js";
 import { readPending, type ReaderDeps } from "./domain/reading/read-document.js";
+import { indexArchive } from "./domain/rag/index-archive.js";
 import { addDays, lisbonDay, lisbonParts } from "./domain/time.js";
+import { createEmbedder } from "./embeddings/index.js";
+import type { Embedder } from "./embeddings/embedder.js";
 import { createLlmClient, insightModel, readModel } from "./llm/index.js";
 import { priceFor } from "./llm/pricing.js";
 import { assertStoreConfig, createOriginalStore } from "./store/index.js";
@@ -27,9 +30,12 @@ const TIMEOUT_GLOBAL_MS = 14 * 60 * 1000;
 // Só se reclamam documentos novos com pelo menos isto de orçamento: uma leitura pode demorar 8 min
 // e precisa de folga para gravar o resultado antes do limite global.
 const ORCAMENTO_MIN_LEITURA_MS = 9 * 60 * 1000;
+// A indexação do RAG pára quando falta menos do que isto: deixa folga para gravar e terminar.
+const FOLGA_INDEXACAO_MS = 2 * 60 * 1000;
 const JANELA_MIN = 15;
 
-export type JobName = "backup" | "close_day" | "daily_insight" | "midday_sync" | "read_documents";
+export type JobName =
+  "backup" | "close_day" | "daily_insight" | "midday_sync" | "read_documents" | "index_archive";
 
 const hm = (h: number, m: number): number => h * 60 + m;
 
@@ -62,6 +68,11 @@ export interface JobDeps {
   deadline?: number;
   /** Gerador da frase do dia; null/ausente = sem chave da Anthropic (job 'skipped'). */
   insight?: InsightDeps | null;
+  /**
+   * Indexação do RAG. Ausente = RAG desligado (o job nem corre nem deixa rasto); null = ligado mas
+   * sem embedder utilizável (job 'skipped'/'not_configured').
+   */
+  rag?: { embedder: Embedder } | null;
 }
 
 /** Tentativas falhadas por dia a partir das quais a frase do dia deixa de ser tentada (custo). */
@@ -227,6 +238,77 @@ async function runReadDocuments(
   return { job, result: "ok" };
 }
 
+/**
+ * Indexação do arquivo para o RAG: recorrente (todas as janelas, depois de read_documents), sem
+ * ser bloqueada por um 'ok' do dia. Idempotente e com advisory lock (ver indexArchive). Pára com
+ * menos de 2 minutos de orçamento. Janelas sem nada para indexar não deixam rasto.
+ */
+async function runIndexArchive(
+  db: Db,
+  now: Date,
+  rag: { embedder: Embedder } | null,
+  deadline?: number,
+): Promise<JobOutcome> {
+  const job = "index_archive" as const;
+  const day = lisbonDay(now);
+  const inicio = Date.now();
+  const ctx = { channel: "job", now } as const;
+  const registar = (status: "ok" | "error" | "skipped", error_code?: string) =>
+    recordJobRun(db, ctx, {
+      job,
+      day,
+      status,
+      started_at: new Date(inicio).toISOString(),
+      duration_ms: Date.now() - inicio,
+      ...(error_code ? { error_code } : {}),
+    });
+  // Sem embedder utilizável (configuração ou sonda falhada): uma linha por dia.
+  const naoConfigurado = async (motivo?: string): Promise<JobOutcome> => {
+    const ja = await db.query(
+      "select 1 from sistema.job_run where job = $1 and day = $2 and status = 'skipped' and error_code = 'not_configured' limit 1",
+      [job, day],
+    );
+    if (!ja.rowCount) await registar("skipped", "not_configured");
+    log.info("job.finished", {
+      job,
+      result: "skipped",
+      error_code: motivo ?? "not_configured",
+    });
+    return { job, result: "skipped" };
+  };
+  if (!rag) return naoConfigurado();
+  const semOrcamento = () => deadline !== undefined && deadline - Date.now() < FOLGA_INDEXACAO_MS;
+  if (semOrcamento()) {
+    log.info("job.finished", { job, result: "waiting", error_code: "time_budget" });
+    return { job, result: "waiting" };
+  }
+  try {
+    const r = await indexArchive({ db, embedder: rag.embedder, ctx, shouldStop: semOrcamento });
+    if (r.status === "locked") {
+      log.info("job.finished", { job, result: "waiting", error_code: "locked" });
+      return { job, result: "waiting" };
+    }
+    if (r.status === "unavailable") return await naoConfigurado(r.error_code);
+    if (r.chunks > 0) await registar("ok");
+    // Textos que falharam ficam registados em archive_chunk_failure; a janela fica marcada com erro.
+    if (r.failed > 0) {
+      await registar("error", "index_text_failed");
+      log.warn("job.index_failed", { job, count: r.failed });
+    }
+    log.info("job.finished", {
+      job,
+      result: "ok",
+      count: r.chunks,
+      model: rag.embedder.model,
+      duration_ms: Date.now() - inicio,
+    });
+  } catch (erro) {
+    await registar("error", errorCode(erro));
+    throw erro;
+  }
+  return { job, result: "ok" };
+}
+
 /** Corre as tarefas devidas. Idempotente por (tarefa, dia): com um 'ok' no dia, não repete. */
 export async function runJobs(
   db: Db,
@@ -305,6 +387,13 @@ export async function runJobs(
       primeiroErro ??= erro;
     }
   }
+  if (deps && deps.rag !== undefined) {
+    try {
+      resultados.push(await runIndexArchive(db, now, deps.rag, deps.deadline));
+    } catch (erro) {
+      primeiroErro ??= erro;
+    }
+  }
   if (primeiroErro !== undefined) throw primeiroErro;
   return resultados;
 }
@@ -328,9 +417,19 @@ async function main(inicio: number): Promise<void> {
   const insight: InsightDeps | null = llm
     ? { db, llm, model: modelo, price: priceFor(modelo, config) }
     : null;
+  // RAG desligado (omissão): o job não corre. Ligado mas com o driver inutilizável: not_configured.
+  let rag: JobDeps["rag"];
+  if (config.RAG_ENABLED) {
+    try {
+      rag = { embedder: createEmbedder(config) };
+    } catch {
+      rag = null;
+    }
+  }
   await runJobs(db, new Date(), {
     reader,
     insight,
+    ...(rag !== undefined ? { rag } : {}),
     deadline: inicio + TIMEOUT_GLOBAL_MS,
     ...(readerError ? { readerError } : {}),
   });

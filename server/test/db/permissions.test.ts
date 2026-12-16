@@ -80,7 +80,7 @@ describe("catálogo de privilégios do hh_app", () => {
     });
   });
 
-  it("nenhuma tabela de nenhum schema tem DELETE nem TRUNCATE; audit_log sem UPDATE", async () => {
+  it("nenhuma tabela de nenhum schema tem DELETE nem TRUNCATE (salvo archive_chunk, regenerável); audit_log sem UPDATE", async () => {
     await withClient(db.ownerUrl, async (c) => {
       const t = await c.query<{ s: string; t: string }>(
         `select table_schema as s, table_name as t from information_schema.tables
@@ -89,6 +89,8 @@ describe("catálogo de privilégios do hh_app", () => {
       expect(t.rowCount).toBeGreaterThan(25);
       for (const { s, t: tabela } of t.rows) {
         for (const priv of ["DELETE", "TRUNCATE"]) {
+          // derivados.archive_chunk é regenerável: reindexar apaga os pedaços de versões antigas.
+          if (priv === "DELETE" && `${s}.${tabela}` === "derivados.archive_chunk") continue;
           const r = await c.query("select has_table_privilege('hh_app', $1, $2) as ok", [
             `${s}.${tabela}`,
             priv,
@@ -102,6 +104,7 @@ describe("catálogo de privilégios do hh_app", () => {
       expect(await upd("sistema.audit_log")).toBe(false);
       expect(await upd("sistema.schema_migration")).toBe(false);
       expect(await upd("factos.supplement_change")).toBe(false);
+      expect(await upd("derivados.archive_chunk")).toBe(false);
       expect(await upd("factos.supplement_version")).toBe(true);
       expect(await upd("factos.profile")).toBe(true);
       const sel = await c.query(
