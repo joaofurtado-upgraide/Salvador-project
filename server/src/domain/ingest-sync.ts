@@ -130,8 +130,13 @@ export const workoutInput = z.strictObject({
 });
 export type WorkoutInput = z.input<typeof workoutInput>;
 
-/** Treinos da Whoop, por identificador da marca (repetir não duplica). */
-export function upsertWorkouts(db: Db, ctx: Ctx, rows: WorkoutInput[]): Promise<number> {
+/** Treinos de uma marca (omissão: Whoop), por identificador da marca (repetir não duplica). */
+export function upsertWorkouts(
+  db: Db,
+  ctx: Ctx,
+  rows: WorkoutInput[],
+  source: "whoop" | "oura" = "whoop",
+): Promise<number> {
   return runWrite(
     db,
     ctx,
@@ -144,7 +149,7 @@ export function upsertWorkouts(db: Db, ctx: Ctx, rows: WorkoutInput[]): Promise<
           await tx.query(
             `insert into factos.workout
                (source, external_id, started_at, ended_at, sport, strain, avg_hr, max_hr, kcal, raw_sync_id)
-             select 'whoop', x.external_id, x.started_at, x.ended_at, x.sport, x.strain, x.avg_hr,
+             select $2::text, x.external_id, x.started_at, x.ended_at, x.sport, x.strain, x.avg_hr,
                     x.max_hr, x.kcal, x.raw_sync_id
                from jsonb_to_recordset($1::jsonb) as x(
                       external_id text, started_at timestamptz, ended_at timestamptz, sport text,
@@ -153,7 +158,7 @@ export function upsertWorkouts(db: Db, ctx: Ctx, rows: WorkoutInput[]): Promise<
                set started_at = excluded.started_at, ended_at = excluded.ended_at,
                    sport = excluded.sport, strain = excluded.strain, avg_hr = excluded.avg_hr,
                    max_hr = excluded.max_hr, kcal = excluded.kcal, raw_sync_id = excluded.raw_sync_id`,
-            [JSON.stringify(input)],
+            [JSON.stringify(input), source],
           );
         }
         return {

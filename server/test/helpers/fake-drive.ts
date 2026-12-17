@@ -15,6 +15,16 @@ interface FakeFile {
   bytes: Buffer;
   revision: string;
   corrupt?: boolean;
+  trashed?: boolean;
+}
+
+/** Ficheiro acrescentado diretamente (por exemplo, na `Entrada`, como se o utilizador o tivesse posto lá). */
+export interface FakeFileInput {
+  name: string;
+  parents: string[];
+  bytes: Buffer;
+  mimeType?: string;
+  appProperties?: Record<string, string>;
 }
 
 export interface FakeDrive {
@@ -33,6 +43,22 @@ export interface FakeDrive {
   queries: string[];
   /** Tipo de cada upload recebido, por ordem. */
   uploads: string[];
+  /** Registo de alterações (changes.list): ids dos ficheiros criados ou alterados, por ordem. */
+  changeLog: string[];
+  /** Corpos dos PATCH a ficheiros (id e corpo), por ordem. */
+  patches: { id: string; body: Record<string, unknown> }[];
+  /** Se verdadeiro, changes.list responde 404 (token de página caducado). */
+  expireTokens: boolean;
+  /** Estado de changes.list com `expireTokens` (omissão 404; 400 devolve o motivo `invalidPageToken`). */
+  expireStatus: number;
+  /** Se definido, os PATCH a ficheiros respondem com este estado (ex.: 403 permanente). */
+  patchStatus: number | null;
+  /** Acrescenta um ficheiro e regista a alteração; devolve o id. */
+  addFile: (input: FakeFileInput) => string;
+  /** Marca/desmarca um ficheiro como estando no lixo e regista a alteração. */
+  setTrashed: (id: string, trashed: boolean) => void;
+  /** Pasta existente com este nome na raiz do Drive partilhado. */
+  folderId: (name: string) => string | undefined;
   close: () => Promise<void>;
 }
 
@@ -80,7 +106,15 @@ function parseMultipart(
 
 export async function startFakeDrive(driveId: string = FAKE_DRIVE_ID): Promise<FakeDrive> {
   const sessions = new Map<string, Partial<FakeFile> & { mime: string }>();
-  const files = new Map<string, FakeFile>();
+  const changeLog: string[] = [];
+  class LoggedFiles extends Map<string, FakeFile> {
+    override set(key: string, value: FakeFile): this {
+      super.set(key, value);
+      changeLog.push(key);
+      return this;
+    }
+  }
+  const files = new LoggedFiles();
   const state: FakeDrive = {
     url: "",
     files,
@@ -91,6 +125,34 @@ export async function startFakeDrive(driveId: string = FAKE_DRIVE_ID): Promise<F
     hang: false,
     queries: [],
     uploads: [],
+    changeLog,
+    patches: [],
+    expireTokens: false,
+    expireStatus: 404,
+    patchStatus: null,
+    addFile: (input) => {
+      const f: FakeFile = {
+        id: `f${randomBytes(6).toString("hex")}`,
+        name: input.name,
+        mimeType: input.mimeType ?? "application/pdf",
+        parents: input.parents,
+        appProperties: input.appProperties ?? {},
+        bytes: input.bytes,
+        revision: "r1",
+      };
+      files.set(f.id, f);
+      return f.id;
+    },
+    setTrashed: (id, trashed) => {
+      const f = files.get(id);
+      if (!f) throw new Error("ficheiro inexistente");
+      f.trashed = trashed;
+      changeLog.push(id);
+    },
+    folderId: (name) =>
+      [...files.values()].find(
+        (f) => f.mimeType === FOLDER && f.name === name && f.parents.includes(driveId),
+      )?.id,
     close: () =>
       new Promise((r) => {
         server.closeAllConnections();
@@ -111,6 +173,8 @@ export async function startFakeDrive(driveId: string = FAKE_DRIVE_ID): Promise<F
       headRevisionId: f.revision,
       webViewLink: `https://drive.google.com/file/d/${f.id}/view`,
       appProperties: f.appProperties,
+      parents: f.parents,
+      trashed: f.trashed === true,
     };
     if (!fields) return { id: f.id, name: f.name };
     const wanted = new Set(fields.replace(/files\((.*)\)/, "$1").split(","));
@@ -178,6 +242,10 @@ export async function startFakeDrive(driveId: string = FAKE_DRIVE_ID): Promise<F
           if (q.includes(`mimeType = '${FOLDER}'`) && f.mimeType !== FOLDER) return false;
           const prop = /appProperties has \{ key='([^']*)' and value='([^']*)' \}/.exec(q);
           if (prop && f.appProperties[prop[1]!] !== prop[2]) return false;
+          if (q.includes("trashed = false") && f.trashed) return false;
+          if (q.includes(`mimeType != '${FOLDER}'`) && f.mimeType === FOLDER) return false;
+          const inParent = /'((?:[^'\\]|\\.)*)' in parents/.exec(q)?.[1];
+          if (inParent !== undefined && !f.parents.includes(unesc(inParent))) return false;
           return true;
         });
         return json(res, 200, { files: hits.map((f) => toResource(f, fields)) });
@@ -233,6 +301,60 @@ export async function startFakeDrive(driveId: string = FAKE_DRIVE_ID): Promise<F
         return json(res, 200, toResource(f, url.searchParams.get("fields")));
       }
 
+      if (method === "GET" && url.pathname === "/drive/v3/changes/startPageToken") {
+        if (url.searchParams.get("driveId") !== driveId) state.violations.push("token sem driveId");
+        return json(res, 200, { startPageToken: String(changeLog.length) });
+      }
+      if (method === "GET" && url.pathname === "/drive/v3/changes") {
+        if (state.expireTokens) {
+          return json(res, state.expireStatus, {
+            error: { code: state.expireStatus, errors: [{ reason: "invalidPageToken" }] },
+          });
+        }
+        if (
+          url.searchParams.get("driveId") !== driveId ||
+          url.searchParams.get("includeItemsFromAllDrives") !== "true"
+        ) {
+          state.violations.push("changes.list sem driveId e includeItemsFromAllDrives");
+        }
+        const desde = Number(url.searchParams.get("pageToken"));
+        const tamanho = Number(url.searchParams.get("pageSize") ?? "100");
+        const fim = Math.min(changeLog.length, desde + tamanho);
+        const changes = changeLog.slice(desde, fim).map((id) => {
+          const f = files.get(id);
+          return f
+            ? {
+                fileId: id,
+                removed: false,
+                file: toResource(
+                  f,
+                  "id,name,mimeType,size,sha256Checksum,parents,trashed,appProperties",
+                ),
+              }
+            : { fileId: id, removed: true };
+        });
+        return json(
+          res,
+          200,
+          fim < changeLog.length
+            ? { changes, nextPageToken: String(fim) }
+            : { changes, newStartPageToken: String(fim) },
+        );
+      }
+
+      const pm = /^\/drive\/v3\/files\/([^/]+)$/.exec(url.pathname);
+      if (method === "PATCH" && pm) {
+        if (state.patchStatus !== null) {
+          return json(res, state.patchStatus, { error: { code: state.patchStatus } });
+        }
+        const f = files.get(pm[1]!);
+        if (!f) return json(res, 404, { error: { code: 404 } });
+        const patch = JSON.parse(body.toString("utf8")) as Record<string, unknown>;
+        state.patches.push({ id: f.id, body: patch });
+        if (typeof patch["trashed"] === "boolean") f.trashed = patch["trashed"];
+        changeLog.push(f.id);
+        return json(res, 200, toResource(f, url.searchParams.get("fields")));
+      }
       const m = /^\/drive\/v3\/files\/([^/]+)$/.exec(url.pathname);
       if (method === "GET" && m) {
         const f = files.get(m[1]!);

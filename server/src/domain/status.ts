@@ -18,7 +18,10 @@ export function shortcutsStale(now: Date, lastSeen: Date | null): boolean {
 }
 
 export interface BrandStatus {
-  connection: "connected" | "not_connected";
+  /** `needs_relogin`: avisar que é preciso voltar a ligar (oauth:connect). `not_connected`: nunca ligada. */
+  connection: "connected" | "needs_relogin" | "disconnected" | "not_connected" | "disabled";
+  /** Só quando `connection` é `disabled`: a marca foi desligada por configuração. */
+  note?: string;
   last_sync_at: string | null;
   last_day_with_data: string | null;
 }
@@ -35,7 +38,10 @@ const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() 
 
 async function marca(db: Queryable, brand: "whoop" | "oura"): Promise<BrandStatus> {
   const [tok, sync, dia] = await Promise.all([
-    db.query("select 1 from sistema.oauth_token where provider = $1", [brand]),
+    db.query<{ status: "connected" | "needs_relogin" | "disconnected" }>(
+      "select status from sistema.connection where brand = $1",
+      [brand],
+    ),
     db.query<{ t: Date | null }>(
       "select max(fetched_at) as t from arquivo.raw_sync where source = $1",
       [brand],
@@ -47,7 +53,7 @@ async function marca(db: Queryable, brand: "whoop" | "oura"): Promise<BrandStatu
     ),
   ]);
   return {
-    connection: tok.rowCount ? "connected" : "not_connected",
+    connection: tok.rows[0]?.status ?? "not_connected",
     last_sync_at: iso(sync.rows[0]?.t),
     last_day_with_data: dia.rows[0]?.d ?? null,
   };
@@ -57,6 +63,7 @@ export async function getStatus(
   db: Queryable,
   _input: z.output<typeof getStatusInput>,
   now: Date,
+  opts: { ouraEnabled?: boolean } = {},
 ): Promise<StatusResult> {
   const [whoop, oura, hb, docs, jobs] = await Promise.all([
     marca(db, "whoop"),
@@ -73,11 +80,14 @@ export async function getStatus(
         order by job, started_at desc, id`,
     ),
   ]);
+  // Interruptor de emergência (OURA_ENABLED=false): a Oura não sincroniza; o que já está gravado fica.
+  const ouraFinal: BrandStatus =
+    opts.ouraEnabled === false ? { ...oura, connection: "disabled", note: "Oura desligada" } : oura;
   const visto = hb.rows[0]?.t ?? null;
   const n = (s: string) => docs.rows.find((r) => r.status === s)?.n ?? 0;
   return {
     whoop,
-    oura,
+    oura: ouraFinal,
     shortcuts: { last_seen_at: iso(visto), stale: shortcutsStale(now, visto) },
     documents: { unread: n("unread"), pending: n("pending"), read_error: n("read_error") },
     jobs: jobs.rows.map((j) => ({

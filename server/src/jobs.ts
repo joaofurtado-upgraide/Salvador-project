@@ -1,8 +1,9 @@
 // Entrada do serviço jobs: o Railway corre-o de 15 em 15 minutos (UTC) e ele decide, pela hora
-// de Europe/Lisbon, que tarefas correm. `close_day`, `daily_insight`, `read_documents` e `index_archive` correm a
-// sério; as outras ainda só se registam como 'skipped'.
+// de Europe/Lisbon, que tarefas correm. `backup`, `close_day`, `daily_insight`, `sync_wearables`,
+// `drive_inbox`, `read_documents` e `index_archive` correm a sério; as outras ainda só se registam
+// como 'skipped'.
 import { pathToFileURL } from "node:url";
-import { loadConfig } from "./config.js";
+import { loadConfig, type Config } from "./config.js";
 import { createDb, type Db } from "./db/db.js";
 import { closePool, getPool } from "./db/pool.js";
 import { closeDayIntakes } from "./domain/intakes.js";
@@ -12,16 +13,23 @@ import {
   insightExists,
   type InsightDeps,
 } from "./domain/insight/generate.js";
+import { DomainError } from "./domain/errors.js";
 import { hasOkJobRun, recordJobRun } from "./domain/jobs.js";
 import { abandonStuckReads } from "./domain/reading/claim.js";
 import { readPending, type ReaderDeps } from "./domain/reading/read-document.js";
 import { indexArchive } from "./domain/rag/index-archive.js";
+import { runDriveInbox, type DriveInboxDeps } from "./domain/drive-inbox.js";
 import { addDays, lisbonDay, lisbonParts } from "./domain/time.js";
 import { createEmbedder } from "./embeddings/index.js";
 import type { Embedder } from "./embeddings/embedder.js";
 import { createLlmClient, insightModel, readModel } from "./llm/index.js";
 import { priceFor } from "./llm/pricing.js";
-import { assertStoreConfig, createOriginalStore } from "./store/index.js";
+import { brandConfigured } from "./oauth/brands.js";
+import { assertBackupConfig, backupJobDeps } from "./ops/backup-config.js";
+import { runBackupNow, type BackupDeps } from "./ops/backup.js";
+import { assertStoreConfig, createDriveInbox, createOriginalStore } from "./store/index.js";
+import { syncOuraWindow } from "./sync/oura-sync.js";
+import { syncWhoopWindow, type WhoopSyncDeps } from "./sync/whoop-sync.js";
 import { errorCode, log } from "./log.js";
 
 // Uma leitura pode demorar até 8 min (timeout do LLM) e o cron é de 15 em 15: 14 min dão folga para
@@ -31,11 +39,24 @@ const TIMEOUT_GLOBAL_MS = 14 * 60 * 1000;
 // e precisa de folga para gravar o resultado antes do limite global.
 const ORCAMENTO_MIN_LEITURA_MS = 9 * 60 * 1000;
 // A indexação do RAG pára quando falta menos do que isto: deixa folga para gravar e terminar.
+/**
+ * O sync_wearables pára quando faltam menos de 10 minutos para o fim: os 9 do read_documents/drive_inbox
+ * mais 1 de margem. Assim uma API de marca em baixo não os deixa em 'waiting' em todas as janelas.
+ */
+const FOLGA_SYNC_MS = 10 * 60 * 1000;
+/** Teto de cada espera (backoff ou Retry-After) dos clientes das marcas dentro do job. */
+const ESPERA_MAX_SYNC_MS = 30 * 1000;
 const FOLGA_INDEXACAO_MS = 2 * 60 * 1000;
 const JANELA_MIN = 15;
 
 export type JobName =
-  "backup" | "close_day" | "daily_insight" | "midday_sync" | "read_documents" | "index_archive";
+  | "backup"
+  | "close_day"
+  | "daily_insight"
+  | "sync_wearables"
+  | "drive_inbox"
+  | "read_documents"
+  | "index_archive";
 
 const hm = (h: number, m: number): number => h * 60 + m;
 
@@ -47,11 +68,22 @@ export function dueJobs(now: Date): JobName[] {
   const { minutos } = lisbonParts(now);
   const janela = Math.floor(minutos / JANELA_MIN) * JANELA_MIN;
   const devidas: JobName[] = [];
-  if (janela === hm(3, 45)) devidas.push("backup");
+  if (janela === hm(3, 30)) devidas.push("backup");
   if (janela === hm(5, 0)) devidas.push("close_day");
   if (janela >= hm(6, 30) && janela <= hm(11, 0)) devidas.push("daily_insight");
-  if (janela === hm(13, 0)) devidas.push("midday_sync");
   return devidas;
+}
+
+/** Janela da sincronização dos wearables: 05:00 fecha o dia, 06:30 a 11:00 apanha a noite, 13:00 o meio do dia. */
+export type SyncSlot = "close" | "morning" | "midday";
+
+export function syncSlot(now: Date): SyncSlot | null {
+  const { minutos } = lisbonParts(now);
+  const janela = Math.floor(minutos / JANELA_MIN) * JANELA_MIN;
+  if (janela === hm(5, 0)) return "close";
+  if (janela >= hm(6, 30) && janela <= hm(11, 0)) return "morning";
+  if (janela === hm(13, 0)) return "midday";
+  return null;
 }
 
 export interface JobOutcome {
@@ -73,17 +105,43 @@ export interface JobDeps {
    * sem embedder utilizável (job 'skipped'/'not_configured').
    */
   rag?: { embedder: Embedder } | null;
+  /**
+   * Sincronização dos wearables. Ausente = desligada (o job nem corre nem deixa rasto); presente =
+   * corre nas janelas de `syncSlot`, e uma marca sem credenciais fica 'skipped'/'not_configured'.
+   */
+  sync?: SyncJobDeps;
+  /**
+   * Pasta `Entrada` do Drive. Ausente ou null = o armazenamento não é o Drive (`ORIGINAL_STORE`
+   * diferente de `drive`): não se aplica, por isso o job nem corre nem deixa rasto.
+   */
+  driveInbox?: Pick<DriveInboxDeps, "inbox" | "store"> | null;
+  /** Backup diário (03:30). Ausente ou null = por configurar: 'skipped'/'not_configured' uma vez por dia. */
+  backup?: BackupJobDeps | null;
+}
+
+export type BackupJobDeps = Omit<BackupDeps, "now">;
+
+export interface SyncJobDeps {
+  config: Config;
+  /** Cliente HTTP e relógio injetáveis (testes). */
+  fetch?: typeof fetch;
+  clock?: WhoopSyncDeps["clock"];
 }
 
 /** Tentativas falhadas por dia a partir das quais a frase do dia deixa de ser tentada (custo). */
 const MAX_ERROS_INSIGHT = 3;
 
-/** Uma só linha 'skipped'/'not_configured' por dia de Lisboa (senão seriam uma por janela). */
-async function skipNotConfigured(db: Db, now: Date, job: JobName): Promise<JobOutcome> {
+/** Uma só linha 'skipped' com este código por dia de Lisboa (senão seriam uma por janela). */
+async function skipNotConfigured(
+  db: Db,
+  now: Date,
+  job: JobName,
+  code = "not_configured",
+): Promise<JobOutcome> {
   const day = lisbonDay(now);
   const ja = await db.query(
-    "select 1 from sistema.job_run where job = $1 and day = $2 and status = 'skipped' and error_code = 'not_configured' limit 1",
-    [job, day],
+    "select 1 from sistema.job_run where job = $1 and day = $2 and status = 'skipped' and error_code = $3 limit 1",
+    [job, day, code],
   );
   if (!ja.rowCount) {
     await recordJobRun(
@@ -95,11 +153,142 @@ async function skipNotConfigured(db: Db, now: Date, job: JobName): Promise<JobOu
         status: "skipped",
         started_at: new Date().toISOString(),
         duration_ms: 0,
-        error_code: "not_configured",
+        error_code: code,
       },
     );
   }
-  log.info("job.finished", { job, result: "skipped", error_code: "not_configured" });
+  log.info("job.finished", { job, result: "skipped", error_code: code });
+  return { job, result: "skipped" };
+}
+
+/** Resultado da sincronização de uma marca numa janela. */
+type SyncBrandResult = "ok" | "already_done" | "skipped";
+
+/**
+ * Sincronização de uma marca. Ligação que não está `connected` (needs_relogin, not_connected,
+ * disconnected) dá `skipped` com esse código, uma vez por dia, sem pedidos nem auditoria `rejected`.
+ * Na janela da manhã pára quando o score principal da marca de hoje já chegou (Recovery da Whoop,
+ * Readiness da Oura). Um `invalid_grant` durante a execução também acaba em `skipped`/`needs_relogin`.
+ */
+async function syncBrand(
+  db: Db,
+  now: Date,
+  slot: SyncSlot,
+  sync: SyncJobDeps,
+  brand: "whoop" | "oura",
+  deadline?: number,
+): Promise<SyncBrandResult> {
+  const job = "sync_wearables" as const;
+  const day = lisbonDay(now);
+  const ligacao = await db.query<{ status: string }>(
+    "select status from sistema.connection where brand = $1",
+    [brand],
+  );
+  const estado = ligacao.rows[0]?.status;
+  if (estado !== "connected") {
+    await skipNotConfigured(db, now, job, estado ?? "not_connected");
+    return "skipped";
+  }
+  if (slot === "morning") {
+    const [metric, fonte] =
+      brand === "whoop" ? ["whoop_recovery", "whoop"] : ["oura_readiness", "oura"];
+    const feito = await db.query(
+      `select 1 from factos.daily_metric
+        where day = $1 and metric = $2 and (source_values->>$3) is not null limit 1`,
+      [day, metric, fonte],
+    );
+    if (feito.rowCount) {
+      log.info("job.finished", { job, result: "already_done", brand });
+      return "already_done";
+    }
+  }
+  const deps = {
+    db,
+    config: sync.config,
+    now: () => now,
+    ...(sync.fetch ? { fetch: sync.fetch } : {}),
+    ...(sync.clock ? { clock: sync.clock } : {}),
+    maxEsperaMs: ESPERA_MAX_SYNC_MS,
+    ...(deadline !== undefined ? { shouldStop: () => deadline - Date.now() < FOLGA_SYNC_MS } : {}),
+  };
+  try {
+    if (brand === "whoop") await syncWhoopWindow(deps, { body: slot === "close" });
+    else await syncOuraWindow(deps);
+    return "ok";
+  } catch (erro) {
+    // A ligação passou a precisar de novo login durante a sincronização (invalid_grant no refresh).
+    if (erro instanceof DomainError && erro.code === "INVALID_STATE") {
+      await skipNotConfigured(db, now, job, "needs_relogin");
+      return "skipped";
+    }
+    throw erro;
+  }
+}
+
+/**
+ * Sincronização dos wearables (D1). Recorrente: corre em todas as janelas de `syncSlot` e não fica
+ * bloqueada por um 'ok' do dia; cada execução pede os últimos 3 dias, por isso repetir é idempotente e
+ * recupera falhas. Corre a Whoop e a Oura, cada uma só se estiver configurada (a Oura também só com
+ * `OURA_ENABLED=true`: desligada, o job nem lhe toca). Sem nenhuma marca configurada, uma linha
+ * 'skipped'/'not_configured' por dia. Falha de uma marca não impede a outra; a linha de erro leva o
+ * código da primeira falha e o erro sobe depois de as duas correrem.
+ */
+async function runSyncWearables(
+  db: Db,
+  now: Date,
+  slot: SyncSlot,
+  sync: SyncJobDeps,
+  deadline?: number,
+): Promise<JobOutcome> {
+  const job = "sync_wearables" as const;
+  const day = lisbonDay(now);
+  const inicio = Date.now();
+  const ctx = { channel: "job", now } as const;
+  const registar = (status: "ok" | "error", error_code?: string) =>
+    recordJobRun(db, ctx, {
+      job,
+      day,
+      status,
+      started_at: new Date(inicio).toISOString(),
+      duration_ms: Date.now() - inicio,
+      ...(error_code ? { error_code } : {}),
+    });
+  const marcas = (["whoop", "oura"] as const).filter((b) => brandConfigured(sync.config, b));
+  if (marcas.length === 0) return skipNotConfigured(db, now, job);
+  const semOrcamento = () => deadline !== undefined && deadline - Date.now() < FOLGA_SYNC_MS;
+  const resultados: SyncBrandResult[] = [];
+  let primeiroErro: unknown;
+  let marcaComErro: string | undefined;
+  let saltadas = 0;
+  for (const marca of marcas) {
+    if (semOrcamento()) {
+      saltadas++;
+      continue;
+    }
+    try {
+      resultados.push(await syncBrand(db, now, slot, sync, marca, deadline));
+    } catch (erro) {
+      if (primeiroErro === undefined) {
+        primeiroErro = erro;
+        marcaComErro = marca;
+      }
+    }
+  }
+  if (primeiroErro !== undefined) {
+    // O código leva a marca ("oura:forbidden"): o operador vê qual falha (e se desliga OURA_ENABLED).
+    await registar("error", `${marcaComErro}:${errorCode(primeiroErro)}`);
+    throw primeiroErro;
+  }
+  if (saltadas === marcas.length || (saltadas > 0 && resultados.length === 0)) {
+    log.info("job.finished", { job, result: "waiting", error_code: "time_budget" });
+    return { job, result: "waiting" };
+  }
+  if (resultados.includes("ok")) {
+    await registar("ok");
+    log.info("job.finished", { job, result: "ok", duration_ms: Date.now() - inicio });
+    return { job, result: "ok" };
+  }
+  if (resultados.includes("already_done")) return { job, result: "already_done" };
   return { job, result: "skipped" };
 }
 
@@ -174,6 +363,94 @@ async function runDailyInsight(
     await registar("error", errorCode(erro), failedUsage(erro));
     throw erro;
   }
+}
+
+/**
+ * Backup diário. Sem configuração: uma linha 'skipped'/'not_configured' por dia. Com configuração,
+ * 'ok' (que encerra o dia) ou 'error' com o código estável. A janela é uma só (03:30): uma falha só
+ * se repete no dia seguinte, por isso o alerta é a ausência de 'ok' (get_status mostra o último).
+ */
+async function runBackupJob(
+  db: Db,
+  now: Date,
+  backup: BackupJobDeps | null | undefined,
+): Promise<JobOutcome> {
+  const job = "backup" as const;
+  if (!backup) return skipNotConfigured(db, now, job);
+  const day = lisbonDay(now);
+  const inicio = Date.now();
+  const ctx = { channel: "job", now } as const;
+  const registar = (status: "ok" | "error", error_code?: string) =>
+    recordJobRun(db, ctx, {
+      job,
+      day,
+      status,
+      started_at: new Date(inicio).toISOString(),
+      duration_ms: Date.now() - inicio,
+      ...(error_code ? { error_code } : {}),
+    });
+  try {
+    const r = await runBackupNow({ ...backup, now });
+    await registar("ok");
+    log.info("job.finished", {
+      job,
+      result: "ok",
+      size_bytes: r.size_bytes,
+      duration_ms: r.duration_ms,
+    });
+    return { job, result: "ok" };
+  } catch (erro) {
+    await registar("error", errorCode(erro));
+    throw erro;
+  }
+}
+
+/**
+ * Pasta `Entrada` do Drive (INF-8): recorrente (todas as janelas, antes de read_documents, para os
+ * ficheiros novos serem lidos na mesma janela). Janelas sem nada para fazer não deixam rasto. Com
+ * `ORIGINAL_STORE` diferente de `drive` o job não se aplica (não há Drive): não corre nem regista, ao
+ * contrário de um serviço que falta configurar. Ficheiros que falham ficam na `Entrada` e a janela
+ * fica marcada com erro `inbox_file_failed`.
+ */
+async function runDriveInboxJob(
+  db: Db,
+  now: Date,
+  driveInbox: Pick<DriveInboxDeps, "inbox" | "store">,
+  deadline?: number,
+): Promise<JobOutcome> {
+  const job = "drive_inbox" as const;
+  const day = lisbonDay(now);
+  const inicio = Date.now();
+  const ctx = { channel: "job", now } as const;
+  const registar = (status: "ok" | "error", error_code?: string) =>
+    recordJobRun(db, ctx, {
+      job,
+      day,
+      status,
+      started_at: new Date(inicio).toISOString(),
+      duration_ms: Date.now() - inicio,
+      ...(error_code ? { error_code } : {}),
+    });
+  try {
+    // Os ficheiros que ficarem por tratar esperam pela janela seguinte; a leitura mantém o seu orçamento.
+    const shouldStop = () =>
+      deadline !== undefined && deadline - Date.now() < ORCAMENTO_MIN_LEITURA_MS;
+    const r = await runDriveInbox({ ...driveInbox, db, ctx, shouldStop });
+    if (r.status === "locked") {
+      log.info("job.finished", { job, result: "waiting", error_code: "locked" });
+      return { job, result: "waiting" };
+    }
+    const feito = r.ingested + r.duplicates + r.restored + r.missing;
+    if (feito > 0) await registar("ok");
+    if (r.failed > 0) await registar("error", "inbox_file_failed");
+    // Reposição por falhar: a janela fica com erro (visível) mas a ingestão já correu.
+    if (r.restoreFailed > 0) await registar("error", "restore_failed");
+    log.info("job.finished", { job, result: "ok", count: feito + r.failed + r.restoreFailed });
+  } catch (erro) {
+    await registar("error", errorCode(erro));
+    throw erro;
+  }
+  return { job, result: "ok" };
 }
 
 /**
@@ -309,7 +586,11 @@ async function runIndexArchive(
   return { job, result: "ok" };
 }
 
-/** Corre as tarefas devidas. Idempotente por (tarefa, dia): com um 'ok' no dia, não repete. */
+/**
+ * Corre as tarefas devidas. Os jobs diários (close_day, backup, daily_insight, ...) são idempotentes
+ * por (tarefa, dia): com um 'ok' no dia, não repetem. Os recorrentes (sync_wearables, drive_inbox,
+ * read_documents, index_archive) correm em todas as janelas e são idempotentes pelo seu conteúdo.
+ */
 export async function runJobs(
   db: Db,
   now: Date = new Date(),
@@ -319,6 +600,16 @@ export async function runJobs(
   const resultados: JobOutcome[] = [];
   // Um job diário que falha não impede os outros nem o read_documents na mesma janela.
   let primeiroErro: unknown;
+  // A sincronização corre primeiro: a frase do dia da mesma janela já usa os dados que ela traz.
+  const slot = deps?.sync ? syncSlot(now) : null;
+  if (deps?.sync && slot) {
+    try {
+      resultados.push(await runSyncWearables(db, now, slot, deps.sync, deps.deadline));
+    } catch (erro) {
+      primeiroErro ??= erro;
+      log.error("job.failed", { job: "sync_wearables", error_code: errorCode(erro) });
+    }
+  }
   for (const job of dueJobs(now)) {
     try {
       if (await hasOkJobRun(db, job, day)) {
@@ -350,6 +641,10 @@ export async function runJobs(
         resultados.push({ job, result: "ok" });
         continue;
       }
+      if (job === "backup") {
+        resultados.push(await runBackupJob(db, now, deps?.backup));
+        continue;
+      }
       if (job === "daily_insight") {
         resultados.push(await runDailyInsight(db, now, deps?.insight));
         continue;
@@ -373,6 +668,14 @@ export async function runJobs(
     } catch (erro) {
       primeiroErro ??= erro;
       log.error("job.failed", { job, error_code: errorCode(erro) });
+    }
+  }
+  if (deps?.driveInbox) {
+    try {
+      resultados.push(await runDriveInboxJob(db, now, deps.driveInbox, deps.deadline));
+    } catch (erro) {
+      primeiroErro ??= erro;
+      log.error("job.failed", { job: "drive_inbox", error_code: errorCode(erro) });
     }
   }
   if (deps) {
@@ -402,6 +705,9 @@ async function main(inicio: number): Promise<void> {
   const config = loadConfig();
   // Em staging e production a configuração do armazenamento é obrigatória: falha já, não em silêncio.
   if (config.NODE_ENV === "staging" || config.NODE_ENV === "production") assertStoreConfig(config);
+  // Em production o jobs não arranca sem backups; em staging corre sem eles (skipped/not_configured).
+  assertBackupConfig(config);
+  const backup = backupJobDeps(config);
   const db = createDb(getPool(config));
   const llm = createLlmClient(config);
   let reader: ReaderDeps | null = null;
@@ -426,9 +732,15 @@ async function main(inicio: number): Promise<void> {
       rag = null;
     }
   }
+  const driveInbox = createDriveInbox(config);
   await runJobs(db, new Date(), {
     reader,
+    ...(driveInbox
+      ? { driveInbox: { inbox: driveInbox, store: createOriginalStore(config) } }
+      : {}),
     insight,
+    sync: { config },
+    backup,
     ...(rag !== undefined ? { rag } : {}),
     deadline: inicio + TIMEOUT_GLOBAL_MS,
     ...(readerError ? { readerError } : {}),

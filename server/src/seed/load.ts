@@ -35,7 +35,8 @@ function resolver(ids: Map<string, number>, chaves: string[]): number[] {
 }
 
 /**
- * Idempotente: se (seed, âncora, versão) já foi carregado, não faz nada. Recusa misturar com
+ * Idempotente: se (seed, versão do gerador) já foi carregado, não faz nada, seja qual for a
+ * âncora (só conta numa carga nova; assim o arranque da api no staging não falha ao mudar o dia). Recusa misturar com
  * outro conjunto ou com dados que não vêm do gerador. O seed_run é gravado no fim, por isso
  * uma falha a meio deixa a base por limpar (o arquivo só acrescenta): recriar a base de staging.
  */
@@ -56,15 +57,12 @@ export async function loadSeed(db: Db, data: GeneratedData, now?: Date): Promise
 async function carregar(db: Db, data: GeneratedData, now?: Date): Promise<LoadResult> {
   const estado = await getSeedState(db);
   const igual = estado.runs.some(
-    (r) =>
-      r.seed === data.seed &&
-      r.anchor_date === data.anchor_date &&
-      r.generator_version === data.generator_version,
+    (r) => r.seed === data.seed && r.generator_version === data.generator_version,
   );
   if (igual) return { status: "already" };
   if (estado.runs.length > 0) {
     throw new OperatorError(
-      "A base já tem dados de outro conjunto do gerador (outro seed, âncora ou versão). Não os misturo: usa uma base de staging nova.",
+      "A base já tem dados de outro conjunto do gerador (outro seed ou outra versão do gerador). Não os misturo: usa uma base de staging nova.",
     );
   }
   if (estado.hasData && estado.hasSeedAudit) {

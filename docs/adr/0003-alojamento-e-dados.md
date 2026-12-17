@@ -129,11 +129,13 @@ Tudo na região `europe-west4-drams3a`. Um ambiente `production` para os dados r
 
 ### Tarefas agendadas
 
+> **Atualização (16/12/2026):** o backup passou para as **03:30** (spec da iteração 4, INF-7). Também é diário, cifrado com AES-256-GCM e vai para um bucket S3 próprio (`backups/AAAA/MM/DD.dump.enc`), com 30 diários e 12 mensais. Ver `docs/producao.md`.
+
 Um único serviço `jobs` corre de 15 em 15 minutos (`*/15 * * * *`, UTC; o mínimo do Railway é 5 minutos) e decide o que há para fazer pela hora de **Europe/Lisbon**. Assim a mudança de hora (Lisboa é UTC no inverno e UTC+1 no verão) não obriga a mexer em crontabs. A maior parte das execuções não tem nada para fazer e termina em segundos. O horário de sincronização é o do ADR 0004.
 
 | Tarefa | Hora local | Nota |
 |---|---|---|
-| Backup externo | 03:45 | Ver "Backups" |
+| Backup externo | 03:45 (03:30 desde 16/12/2026, ver nota) | Ver "Backups" |
 | Fecho do dia anterior (Whoop/Oura) | 05:00 | Strain, ciclo e atividade da véspera |
 | Janela da manhã (Whoop/Oura) | 06:30 a 11:00, de 15 em 15 minutos | Procura o sono e o Recovery/Readiness da noite; pára quando as duas marcas os entregarem |
 | Frase do dia | Na execução em que a noite fica completa; o mais tardar às 11:00, com o que houver | Substitui a tarefa fixa das 7h: a essa hora os dados da noite ainda não existem (ADR 0004). Se a marca em falta chegar depois, a frase é gerada de novo uma vez |

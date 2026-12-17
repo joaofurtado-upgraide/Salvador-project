@@ -3,6 +3,7 @@
 import { evolucaoPorMarcador, nomeMarcador, ordenarMarcadores } from "../core/analises.js";
 import { estadoReferencia, varCorReferencia } from "../core/cores.js";
 import { diaCurto } from "../core/datas.js";
+import { ligacaoSegura } from "../core/documentos.js";
 import {
   numero,
   numeroComSinal,
@@ -13,6 +14,7 @@ import {
 import { construirGraficoMarcador } from "../core/series.js";
 import { etiquetaEstado, minigrafico, segmentado } from "../ui/componentes.js";
 import { h, anexar } from "../ui/dom.js";
+import { correrEscrita } from "../ui/escrita.js";
 import { secao } from "../ui/secao.js";
 
 const FILTROS = [
@@ -173,6 +175,56 @@ function linhaMarcador(l, ev, ctx, historicoTruncado) {
   return item;
 }
 
+/**
+ * Botão "Dossiê": `build_dossier` gera o PDF no servidor (só dados, com a origem de cada um) e
+ * devolve uma ligação de 15 minutos, que se abre por um `<a href>` (a página não consegue
+ * descarregar o PDF: a CSP bloqueia o `fetch`). Para escolher secções, período ou médico, é na conversa.
+ */
+function blocoDossie(ctx) {
+  const estado = h("p", { class: "estado", role: "status", "aria-live": "polite" });
+  const botao = h(
+    "button",
+    {
+      class: "botao botao-principal",
+      type: "button",
+      onclick: () =>
+        correrEscrita(estado, () => ctx.source.call("build_dossier", {}), {
+          textoProgresso: "A gerar o dossiê…",
+          aoComecar: () => (botao.disabled = true),
+          aoAcabar: () => (botao.disabled = false),
+          aoSucesso: (r) => {
+            estado.replaceChildren(r?.message_pt ?? "Dossiê gerado.", " ");
+            if (ligacaoSegura(r?.url)) {
+              anexar(
+                estado,
+                h(
+                  "a",
+                  {
+                    class: "botao botao-principal",
+                    href: r.url,
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                  },
+                  "Abrir o dossiê",
+                ),
+              );
+            }
+          },
+        }),
+    },
+    "Dossiê",
+  );
+  return [
+    h("div", { class: "barra-titulo" }, h("h2", { class: "titulo-ecra" }, "Análises"), botao),
+    estado,
+    h(
+      "p",
+      { class: "nota" },
+      "O dossiê junta os últimos 12 meses (medicação, suplementos, análises, Whoop e Oura, medições) só com dados e a origem de cada um. Para escolher secções, período ou médico, pede ao Claude na conversa.",
+    ),
+  ];
+}
+
 export function montarAnalises(raiz, ctx) {
   let filtro = "todos";
   const s = secao(ctx, {
@@ -228,5 +280,5 @@ export function montarAnalises(raiz, ctx) {
       desenhar();
     },
   });
-  anexar(raiz, s.el);
+  anexar(raiz, ...blocoDossie(ctx), s.el);
 }

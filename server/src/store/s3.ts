@@ -4,8 +4,9 @@ import {
   HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
-  S3Client,
+  type S3Client,
 } from "@aws-sdk/client-s3";
+import { createS3Client } from "./s3-client.js";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
   assertPutInput,
@@ -47,16 +48,7 @@ export class S3OriginalStore implements OriginalStore {
 
   constructor(options: S3StoreOptions) {
     this.bucket = options.bucket;
-    this.client = new S3Client({
-      endpoint: options.endpoint,
-      region: options.region,
-      // Railway e MinIO usam endereços por caminho, não por subdomínio do bucket.
-      forcePathStyle: true,
-      // Fornecedores compatíveis com S3 (Railway, MinIO) nem sempre aceitam os checksums por omissão do SDK.
-      requestChecksumCalculation: "WHEN_REQUIRED",
-      responseChecksumValidation: "WHEN_REQUIRED",
-      credentials: { accessKeyId: options.accessKeyId, secretAccessKey: options.secretAccessKey },
-    });
+    this.client = createS3Client(options);
   }
 
   async put(input: PutInput): Promise<PutResult> {

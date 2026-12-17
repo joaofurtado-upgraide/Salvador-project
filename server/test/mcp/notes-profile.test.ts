@@ -103,3 +103,47 @@ describe("instruções", () => {
     expect(instr).toMatch(/fontes/i);
   });
 });
+
+describe("upsert_doctor", () => {
+  it("guarda o médico, aparece em get_profile e repetir não duplica", async () => {
+    const r = await cliente.chamar("upsert_doctor", {
+      name: "Dra. Teste Fictícia",
+      specialty: "dermatologia",
+      language: "fr",
+      email: "teste@exemplo.pt",
+      clinic: "Clínica Fictícia",
+    });
+    expect(r.body.result.isError).toBeFalsy();
+    const s = r.body.result.structuredContent;
+    expect(s).toMatchObject({ created: true, changed: true });
+    const de = await cliente.chamar("upsert_doctor", {
+      name: "dra. teste ficticia",
+      specialty: "Dermatologia",
+    });
+    expect(de.body.result.structuredContent).toMatchObject({
+      id: s.id,
+      created: false,
+      changed: false,
+    });
+    const p = await cliente.chamar("get_profile", {});
+    const d = p.body.result.structuredContent.doctors.find((x: any) => x.id === s.id);
+    expect(d).toMatchObject({
+      language: "fr",
+      email: "teste@exemplo.pt",
+      clinic: "Clínica Fictícia",
+    });
+  });
+
+  it("língua ou email inválidos devolvem erro em português", async () => {
+    const a = await cliente.chamar("upsert_doctor", { name: "X", language: "de" });
+    expect(a.body.result.isError).toBe(true);
+    const b = await cliente.chamar("upsert_doctor", { name: "X", email: "nao-e-email" });
+    expect(b.body.result.isError).toBe(true);
+  });
+
+  it("as instruções trazem as regras do email para o médico", () => {
+    expect(INSTRUCTIONS).toMatch(/língua dele/);
+    expect(INSTRUCTIONS).toMatch(/Nunca envias o email/);
+    expect(INSTRUCTIONS).toMatch(/ligação do dossiê/);
+  });
+});

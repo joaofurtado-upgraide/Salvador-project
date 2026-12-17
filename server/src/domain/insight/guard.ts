@@ -158,3 +158,6 @@ export function failedPerMetric(
 function motivo(where: string, r: Extract<GuardResult, { ok: false }>): string {
   return `${where}: ${r.reason}`;
 }
+
+/** Os padrões e a normalização da guarda, para o teste G5 do dossiê (o PDF não os pode conter). */
+export { PADROES as GUARD_PATTERNS, normalizar as normalizeForGuard };

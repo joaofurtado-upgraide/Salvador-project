@@ -17,7 +17,7 @@ export const getProfileTool = defineReadTool({
   title: "Perfil",
   description:
     "Perfil do utilizador (idade calculada, sexo, altura, peso, historial e objetivos), medicação ativa " +
-    "(com include_stopped, também a parada) e médicos (nome, especialidade, língua).",
+    "(com include_stopped, também a parada) e médicos (id, nome, especialidade, língua, email, clínica).",
   phase: "demo",
   inputSchema: getProfileInput,
   outputSchema: z.object({
@@ -40,6 +40,8 @@ export const getProfileTool = defineReadTool({
         name: z.string(),
         specialty: z.string().nullable(),
         language: z.string().nullable(),
+        email: z.string().nullable(),
+        clinic: z.string().nullable(),
       }),
     ),
   }),

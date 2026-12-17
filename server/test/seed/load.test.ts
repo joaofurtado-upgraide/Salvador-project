@@ -108,14 +108,18 @@ describe("carregamento do seed", () => {
     expect(await contagens()).toEqual(antes);
   });
 
-  it("recusa misturar com outro seed ou outra âncora", async () => {
+  it("recusa misturar com outro seed", async () => {
     const antes = await contagens();
     await expect(
       loadSeed(h.db, generate({ seed: "outro", anchorDate: "2026-12-14" })),
     ).rejects.toThrow(/outro conjunto/i);
-    await expect(
-      loadSeed(h.db, generate({ seed: "teste-carga", anchorDate: "2026-12-15" })),
-    ).rejects.toThrow(/outro conjunto/i);
+    expect(await contagens()).toEqual(antes);
+  });
+
+  it("com o mesmo seed e versão, outra âncora não falha nem altera dados", async () => {
+    const antes = await contagens();
+    const r = await loadSeed(h.db, generate({ seed: "teste-carga", anchorDate: "2026-12-15" }));
+    expect(r.status).toBe("already");
     expect(await contagens()).toEqual(antes);
   });
 });

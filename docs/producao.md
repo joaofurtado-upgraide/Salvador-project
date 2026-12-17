@@ -1,0 +1,200 @@
+# Produção
+
+Guia operacional para o João. Complementa `docs/staging.md` (que descreve o staging real) e os ADR 0003 (alojamento e backups) e 0002 (chaves).
+
+> **`railway up` e `railway variables set` só se correm a pedido explícito do João.** Aqui só há nomes de variáveis, nunca valores.
+
+Produção leva **dados reais**. Só se liga depois do setup com o utilizador final e depois da lista de verificação (secção 6).
+
+## 1. Criar o ambiente de produção
+
+1. Plano **Railway Pro** (dá backups nativos de volume e PITR; ADR 0003).
+2. No projeto `salvador-health-app`, usar o ambiente `production` (hoje vazio). Região **EU West (Amesterdão)**.
+3. Postgres oficial 18, sem proxy TCP público.
+4. Serviços `api` e `jobs`, como no staging. Cada um com o seu volume em `/data` se houver RAG local.
+5. **Dois buckets S3 separados**: `originais` (só com `ORIGINAL_STORE=s3`) e `backups`. Em produção os originais vão para o Drive (`ORIGINAL_STORE=drive`, ADR 0008) e o bucket `originais` fica por criar.
+6. **Domínio próprio** na `api`: Settings, Networking, Custom Domain, e o registo DNS que o Railway indicar. Pôr o nome (sem `https://`) em `PUBLIC_HOSTNAMES`. O conector do Claude passa a usar esse endereço.
+7. `NODE_ENV=production` nos dois serviços. O `seed` não corre em produção.
+8. Contas Railway, Cloudflare e Google com 2FA e o mínimo de membros.
+
+## 2. Variáveis por serviço
+
+Igual ao staging (tabela em `docs/staging.md`, secção 3), com estas diferenças.
+
+| Variável | `api` | `jobs` | Notas |
+|---|---|---|---|
+| `NODE_ENV` | `production` | `production` | Explícita nos dois. |
+| `ORIGINAL_STORE` | `drive` | `drive` | Com `GOOGLE_SERVICE_ACCOUNT_JSON`, `DRIVE_SHARED_DRIVE_ID`, `DRIVE_IMPERSONATE`. O job `drive_inbox` (pasta `Entrada`, ver `docs/staging.md`) precisa de a conta de serviço poder mandar para o lixo e repor ficheiros: Gestor de conteúdo (com DWD, o papel da conta dele). |
+| `WHOOP_CLIENT_ID`, `WHOOP_CLIENT_SECRET`, `WHOOP_REDIRECT_URI` | sim | sim | Só em produção. |
+| `OURA_CLIENT_ID`, `OURA_CLIENT_SECRET`, `OURA_REDIRECT_URI` | sim | sim | Só em produção. |
+| `TOKEN_ENCRYPTION_KEY` | sim | sim | 32 bytes em base64. |
+| `DOSSIER_LINK_KEY` | sim | não | Chave HMAC (mínimo 32 caracteres) das ligações do dossiê para o médico, válidas 15 minutos. Sem ela, `build_dossier` recusa e `GET /v1/dossier/:token` dá 404. |
+| `BACKUP_DATABASE_URL` | não | **sim** | Ligação do dono do esquema (referência ao Postgres): o `pg_dump` precisa de ler tudo. |
+| `BACKUP_ENCRYPTION_KEY` | não | **sim** | 32 bytes em base64, **diferente** de `TOKEN_ENCRYPTION_KEY` (o arranque falha se forem iguais). |
+| `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | não | **sim** | Referências ao bucket `backups`, **nunca** ao dos originais. |
+| `BACKUP_PG_DUMP_PATH` | não | opcional | Caminho do `pg_dump`, se não estiver no `PATH`. |
+
+Regras dos backups no arranque:
+
+- `BACKUP_ENCRYPTION_KEY` e as cinco `BACKUP_S3_*` definem-se **todas ou nenhuma**; `BACKUP_DATABASE_URL` é do backup e junta-se a elas.
+- Em `production`, sem elas o `jobs` **não arranca**.
+- Em `staging`, sem elas o job regista `skipped` / `not_configured` (uma linha por dia).
+
+Para o restauro, o `ops:restore` só precisa de `BACKUP_ENCRYPTION_KEY` e das `BACKUP_S3_*` (não precisa de `BACKUP_DATABASE_URL`, que é só do backup). A `BACKUP_DATABASE_URL` sozinha, sem as outras, é recusada.
+
+## 3. Rotação de chaves
+
+### Chave do conector (cerca de 10 minutos)
+
+Com a conta Claude do utilizador aberta na web.
+
+1. `pnpm --filter @health-hub/server key:new` imprime a chave e o hash.
+2. Na `api`, `MCP_API_KEY_SHA256` passa a ter os **dois** hashes, separados por vírgula (o servidor aceita os dois).
+3. No Claude, remover o conector "Health Hub" e voltar a adicioná-lo com a chave nova.
+4. Repor as permissões das ferramentas de escrita ("Always ask").
+5. Confirmar que o conector responde.
+6. Tirar o hash antigo de `MCP_API_KEY_SHA256`.
+7. Guardar a chave nova no cofre. Apagar a antiga.
+
+### Chave dos Atalhos (cerca de 10 minutos)
+
+1. `pnpm --filter @health-hub/server key:new --kind shortcuts` imprime o token (`hh_sc_…`) e o hash.
+2. `SHORTCUTS_TOKEN_SHA256` passa a ter os dois hashes, separados por vírgula.
+3. Atualizar o token em cada Atalho do iPhone (ver `shortcuts/README.md`).
+4. Confirmar que um Atalho funciona.
+5. Tirar o hash antigo.
+
+### `TOKEN_ENCRYPTION_KEY` (tokens da Whoop e da Oura)
+
+1. Gerar: `openssl rand -base64 32`. Tem de ser diferente da `BACKUP_ENCRYPTION_KEY`.
+2. Trocar nos dois serviços.
+3. Os tokens guardados com a chave antiga deixam de ler-se: a ligação passa a `needs_relogin`.
+4. Correr `oauth:connect:built <whoop|oura>` para cada marca. Custa um login por marca. Não há nada a migrar.
+
+### `BACKUP_ENCRYPTION_KEY`
+
+Cada backup é cifrado com a chave que estava ativa quando foi feito. Não há re-encriptação.
+
+1. Gerar uma chave nova (`openssl rand -base64 32`), diferente da `TOKEN_ENCRYPTION_KEY`.
+2. **Guardar a chave antiga no cofre, com o intervalo de datas a que corresponde.** Sem ela, os backups antigos não abrem. Guardar até o último backup feito com ela sair da retenção (até 12 meses, por causa dos mensais).
+3. Trocar a variável no `jobs`.
+4. No dia seguinte, confirmar que o job `backup` ficou `ok` e fazer um restauro de ensaio (secção 5) com a chave nova.
+5. Para restaurar um backup antigo, pôr a chave antiga no ambiente de quem corre o `ops:restore` (só aí).
+
+### Chaves do bucket de backups
+
+Criar uma chave de acesso nova no bucket `backups`, trocar as `BACKUP_S3_*` do `jobs`, confirmar o dia seguinte, apagar a antiga.
+
+Nunca registar nem partilhar nenhuma destas chaves.
+
+## 4. Backups
+
+- Job `backup` do `jobs`, às **03:30 de Lisboa** (janela de 15 minutos do cron).
+- Faz `pg_dump` em formato custom, cifra com AES-256-GCM em streaming (blocos de 1 MiB, cada um autenticado) e envia para `backups/AAAA/MM/DD.dump.enc` no bucket de backups.
+- O ficheiro temporário (já cifrado) vive na pasta temporária do sistema e é apagado no fim. O dump nunca fica em memória nem em claro no disco.
+- **Retenção:** 30 diários (os 30 mais recentes) e 12 mensais (o backup mais antigo de cada mês, normalmente o do dia 1, nos 12 meses mais recentes). O resto é apagado depois de o envio ter corrido bem. Chaves que não seguem o formato nunca se apagam.
+- A palavra-passe da base vai ao `pg_dump` e ao `pg_restore` por `PGPASSWORD`, nunca nos argumentos do processo.
+- Regista só o tamanho (`size_bytes`), a duração e códigos de erro. Nunca o conteúdo.
+- `sistema.job_run` tem uma linha por dia: `ok`, `error` (com o código) ou `skipped`.
+- O job só tem **uma janela por dia**. Uma falha repete-se no dia seguinte, por isso o alerta é a **ausência de `ok`**. O ping externo de "dead man's switch" a 36 horas (ADR 0003) continua por montar (caixa na lista de verificação, secção 6).
+- Para correr já, por exemplo antes do primeiro dado real: `pnpm ops:backup` (`ops:backup:built` na imagem).
+
+Códigos de erro: `backup_db_unreachable`, `pg_tool_not_found`, `pg_dump_version_too_old`, `pg_dump_failed`, `backup_upload_failed`, `backup_store_failed`.
+
+### O `pg_dump` tem de ser da versão 18
+
+O Postgres do Railway é o **18**. O `pg_dump` tem de ser da mesma versão principal ou mais recente. O código verifica antes de correr e falha com `pg_dump_version_too_old`, sem criar nada no bucket.
+
+Decisão (16/12/2026): o `jobs` é construído por **Dockerfile**, `railway/jobs.Dockerfile`, escolhido em `railway/jobs.json` (`builder: DOCKERFILE`, `dockerfilePath`).
+
+- Porquê não o Railpack: `RAILPACK_DEPLOY_APT_PACKAGES=postgresql-client-18` só instala do repositório Debian da imagem, que não tem a 18. A documentação do Railpack não tem forma de juntar o repositório oficial do PostgreSQL (PGDG).
+- A imagem parte de `node:24-bookworm-slim` fixada por digest, junta o PGDG com `postgresql-common` (`apt.postgresql.org.sh`) e instala `postgresql-client-18` numa versão fixa (`18.7-1.pgdg12+5`).
+- Corre `pnpm install --frozen-lockfile` (com `ONNXRUNTIME_NODE_INSTALL=skip`), compila o servidor e arranca com `node dist/jobs.js` (o equivalente a `start:jobs`).
+- **Verificado a 16/12/2026** com `docker build -f railway/jobs.Dockerfile .`: a imagem constrói e `pg_dump --version` e `pg_restore --version` dizem `18.7`. Sem as variáveis, o `jobs` recusa arrancar em `production`, como esperado. Ainda não houve deploy no Railway.
+- Manutenção: para atualizar o digest da base ou a versão do cliente, `docker pull node:24-bookworm-slim` e `apt-cache madison postgresql-client-18` dentro da imagem. Se a versão fixa sair do repositório PGDG, o build falha: atualizar o número.
+- O serviço `jobs` deixa de usar `RAILPACK_BUILD_CMD` e `RAILPACK_START_CMD`.
+- Sem rede para o repositório PGDG, o build falha. `BACKUP_PG_DUMP_PATH` só serve para apontar para um binário noutro sítio.
+
+## 5. Restauro
+
+Um backup só conta depois de restaurado. Restaurar sempre para uma base **vazia** (o comando recusa uma base com tabelas: `restore_target_not_empty`).
+
+1. Criar uma base vazia (um Postgres novo, ou uma base nova no mesmo servidor). Nunca por cima da de produção.
+2. Ter no ambiente: `BACKUP_ENCRYPTION_KEY` (a da data do backup) e `BACKUP_S3_*`. Precisa de rede até ao bucket e até à base de destino. A base de produção não tem proxy TCP público: restaurar de dentro do Railway (ou para uma base à qual o terminal chegue).
+3. Ter `pg_restore` 18 (ou mais recente) no `PATH` (a imagem do `jobs` já o tem).
+4. Escolher a chave: `backups/AAAA/MM/DD.dump.enc` (listar o bucket).
+5. Correr:
+   `pnpm ops:restore --file backups/AAAA/MM/DD.dump.enc --target <DATABASE_URL da base vazia>`
+   (na imagem: `ops:restore:built`).
+6. Antes do `pg_restore`, o comando cria o papel `hh_app` (`nologin`) no destino se não existir: o papel é global ao cluster e não vem no dump, e sem ele os GRANT falhariam. Precisa de uma ligação com permissão para criar papéis (`restore_role_failed` se não tiver). O comando descarrega, desencripta bloco a bloco (um byte alterado falha com `backup_decrypt_failed`) e corre `pg_restore --single-transaction --exit-on-error`. Se algo falhar, a base de destino fica vazia.
+7. Verificar: contar as linhas das tabelas e comparar com a produção. O teste automático (`server/test/ops/backup-restore.test.ts`) faz isto com o seed.
+8. Depois do restauro, `db:app-role:built` para dar palavra-passe ao papel `hh_app` (que o restauro criou sem palavra-passe) na base nova.
+9. Repetir de três em três meses (ADR 0003).
+
+## 6. Lista de verificação antes do primeiro dado real
+
+**Pré-requisito, antes do setup: como correr os comandos de operador interativos**
+- Os comandos `oauth:connect:built` (interativo: pede que se cole o endereço de retorno), `sync:backfill:built`, `ops:backup:built` e `ops:restore:built` (e o `db:app-role:built`) têm de correr **dentro do contentor** do serviço, porque chegam à base pela rede privada. `railway run` corre localmente e não chega a `*.railway.internal`; a base não tem proxy TCP público. Não há forma de os encadear no arranque da `api` (o `oauth:connect` é interativo; os outros são de uma só vez, a pedido). Duas formas, a decidir antes do dia do setup:
+  - [ ] o João regista uma chave SSH na conta do Railway (`railway ssh keys add`, feito por ele) e usa `railway ssh` a pedido, ou
+  - [ ] usar o terminal do serviço na interface do Railway, se a interface o oferecer (confirmar no staging).
+- [ ] **Ensaio completo no staging**, na mesma forma que se vai usar em produção: abrir o terminal do contentor, correr `oauth:connect:built` (com as credenciais de uma app de developer da marca ou credenciais falsas, só para ver o fluxo e a mensagem de erro), `sync:backfill:built --brand <marca> --from AAAA-MM-DD`, `ops:backup:built` e o restauro de ensaio (secção 5, com `ops:restore:built`) para uma base vazia. Se o ensaio não funcionar, o setup presencial (#36) não pode começar.
+- `NODE_ENV` tem de estar definido (`production`) em cada serviço **antes** do primeiro deploy: o Dockerfile do `jobs` já não o fixa.
+
+**QR10, recuperabilidade**
+- [ ] Deploy do `jobs` com o Dockerfile (secção 4) e `pg_dump` 18 na imagem.
+- [ ] `BACKUP_*` definidas no `jobs`; o `jobs` arranca em `production`.
+- [ ] `pnpm ops:backup` corre e deixa um ficheiro em `backups/…`.
+- [ ] Restauro de ensaio para uma base vazia, com contagens iguais (secção 5).
+- [ ] Um restauro com a chave errada falha e deixa a base vazia.
+- [ ] Backups nativos do Railway ligados (Pro).
+- [ ] No dia seguinte, `sistema.job_run` tem o `backup` do dia em `ok`.
+- [ ] Chaves antigas e novas no cofre, com datas.
+- [ ] **Dead man's switch montado** (ADR 0003): um ping externo que avisa se o `backup` não deixar `ok` em 36 horas. A ausência de `ok` em `sistema.job_run` só se vê se alguém olhar.
+
+**QR3, nada de saúde em logs**
+- [ ] `LOG_LEVEL` não é `debug` em produção.
+- [ ] Ver os logs do `jobs` e da `api` num dia de uso: só códigos, tamanhos e durações.
+- [ ] Os logs do Railway ficam em US West: confirmar que nada de saúde lá entra.
+
+**QR12, custo**
+- [ ] Menos de 10 USD/mês no separador "Usage" ao fim de uma semana (o Pro inclui 20 USD de crédito).
+
+**Segurança e arranque**
+- [ ] `NODE_ENV=production` nos dois serviços e `PUBLIC_HOSTNAMES` com o domínio próprio.
+- [ ] Domínio próprio com HTTPS e `/health` a responder.
+- [ ] Chave do conector e token dos Atalhos novos, só com os hashes no Railway.
+- [ ] `hh_app` sem permissões de dono; `arquivo` só acrescenta (`docs/staging.md`, secção 7).
+- [ ] Sem proxy TCP público na base de dados.
+- [ ] `api` sem "App Sleeping".
+- [ ] Nenhum dado gerado na base de produção.
+
+## 7. O que o staging ensinou
+
+- **Railpack.** Não lê o `startCommand` do `railway.json` se o caminho do ficheiro não estiver nas definições do serviço. Definir `RAILPACK_BUILD_CMD` e `RAILPACK_START_CMD` em cada serviço.
+- **Cron.** O `cronSchedule` do `jobs` só ficou aplicado com o ficheiro do serviço copiado para `railway.json` **na raiz** no momento do deploy. O `railway environment edit` não aplicou nada.
+- **`onnxruntime-node`.** Define `ONNXRUNTIME_NODE_INSTALL=skip` nos dois serviços, senão o `postinstall` tenta descarregar binários CUDA e o build falha.
+- **Sem SSH.** Sem chave SSH registada na conta do Railway não há `railway ssh`, e `railway run` corre localmente (não chega a `*.railway.internal`). Duas formas de correr comandos de operador:
+  - encadeá-los no arranque da `api` (migrações e papel `hh_app`; em produção, sem o `seed`);
+  - ou o João registar uma chave SSH na conta e usar `railway ssh`, a pedido dele.
+- **O `ops:restore` e o `ops:backup`** são comandos de operador: correm dentro de um contentor (ou num terminal que chegue à base), não por `railway run`.
+- **`NODE_ENV`** tem de ser definida à mão nos dois serviços, antes do deploy (a omissão é `development`). O Dockerfile do `jobs` não a fixa: sem ela o `jobs` corre em `development`.
+
+## 8. Cópia dos originais para o R2: reavaliação
+
+**Proposta**, não implementação. Decisão do João.
+
+Contexto: o ADR 0003 previa uma cópia diária dos originais para o R2 (jurisdição UE). Com o ADR 0008, os originais vivem no Drive partilhado do Workspace do utilizador, e o bucket do Railway deixa de os guardar em produção.
+
+O que já está resolvido sem o R2:
+- A **base de dados** (factos, arquivo, derivados) tem backup diário cifrado, com retenção, num bucket separado (secção 4).
+- Os originais no Drive têm lixo de 30 dias e versões, mas **o Drive não é um backup** (ADR 0008): um apagão em massa ou uma conta suspensa perdem-nos.
+
+Opções:
+
+| Opção | Prós | Contras |
+|---|---|---|
+| A. Não copiar (só o Drive) | Zero trabalho e zero custo. Sem segunda cópia de dados de saúde. | Sem backup independente dos originais. Uma suspensão da conta Google perde-os. |
+| B. Copiar para o bucket de backups que já existe | Sem novo fornecedor. Reaproveita o cliente S3 e a chave. | O bucket está no Railway (a mesma plataforma que se quer proteger). |
+| C. R2 com jurisdição UE (o plano do ADR 0003) | Fornecedor independente. 10 GB gratuitos. | Mais um sub-processador com dados de saúde, mais uma conta e uma chave. Cifra com a chave nossa ou com `age` (ADR 0003). |
+
+**Recomendação:** B agora (o volume são centenas de PDF e fotografias, abaixo de 1 GB), com os originais cifrados com a `BACKUP_ENCRYPTION_KEY` antes de saírem do Drive, e reavaliar o R2 se o Salvador aceitar um segundo fornecedor ou se o bucket do Railway falhar numa verificação. Só avançar depois do primeiro mês de dados reais, com o restauro dos backups da base de dados já ensaiado.

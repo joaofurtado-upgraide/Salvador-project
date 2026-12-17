@@ -202,6 +202,49 @@ describe("escritas permitidas", () => {
     expect(texto()).toContain("Os cartões passam a ser");
   });
 
+  it("botão Dossiê: chama build_dossier e mostra a ligação https para abrir", async () => {
+    const mcp = mcpDoDataset({
+      escritas: {
+        build_dossier: {
+          dossier_id: "d",
+          url: "https://hh.example/v1/dossier/x.1.y",
+          expires_at: "2026-12-14T10:15:00.000Z",
+          message_pt: "Dossiê gerado. A ligação vale 15 minutos.",
+        },
+      },
+    });
+    await abrir("#analises", mcp);
+    [...raiz.querySelectorAll("button")].find((b) => b.textContent === "Dossiê").click();
+    await tick(20);
+    expect(mcp.chamadas).toEqual([{ tool: "build_dossier", entrada: {} }]);
+    const a = [...raiz.querySelectorAll("a")].find((x) => x.textContent === "Abrir o dossiê");
+    expect(a.getAttribute("href")).toBe("https://hh.example/v1/dossier/x.1.y");
+    expect(a.getAttribute("target")).toBe("_blank");
+    expect(a.getAttribute("rel")).toContain("noopener");
+    expect(texto()).toContain("Dossiê gerado. A ligação vale 15 minutos.");
+  });
+
+  it("botão Dossiê: ligação que não é https não abre; erro e autorização aparecem no ecrã", async () => {
+    const mcp = mcpDoDataset({
+      escritas: { build_dossier: { url: "javascript:alert(1)", message_pt: "Gerado." } },
+    });
+    await abrir("#analises", mcp);
+    [...raiz.querySelectorAll("button")].find((b) => b.textContent === "Dossiê").click();
+    await tick(20);
+    expect(raiz.querySelector('a[href^="javascript"]')).toBeNull();
+    expect([...raiz.querySelectorAll("a")].some((x) => x.textContent === "Abrir o dossiê")).toBe(
+      false,
+    );
+
+    const mcp2 = mcpDoDataset({ escritas: { build_dossier: { code: "approval_required" } } });
+    await abrir("#analises", mcp2);
+    [...raiz.querySelectorAll("button")].find((b) => b.textContent === "Dossiê").click();
+    await tick(20);
+    expect([...raiz.querySelectorAll("button")].some((b) => b.textContent === "Autorizar")).toBe(
+      true,
+    );
+  });
+
   it("upload: o ficheiro vai por upload_document com $file e a lista recarrega", async () => {
     const mcp = mcpDoDataset({
       escritas: {

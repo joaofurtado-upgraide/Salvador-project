@@ -1,6 +1,7 @@
 // Fábrica do OriginalStore a partir da configuração, e verificação de arranque (fail-closed).
 import type { Config } from "../config.js";
 import { OperatorError } from "../domain/errors.js";
+import { DriveInbox } from "./drive-inbox.js";
 import { DriveOriginalStore, driveTokenProvider, parseServiceAccount } from "./drive.js";
 import { MemoryOriginalStore } from "./memory.js";
 import type { OriginalStore } from "./original-store.js";
@@ -81,4 +82,17 @@ export function createOriginalStore(config: Config): OriginalStore {
     case undefined:
       throw new OperatorError("Falta a variável de ambiente ORIGINAL_STORE (drive, s3 ou memory).");
   }
+}
+
+/** Cliente da pasta `Entrada`: só existe com `ORIGINAL_STORE=drive`; nos outros drivers devolve null. */
+export function createDriveInbox(config: Config): DriveInbox | null {
+  if (config.ORIGINAL_STORE !== "drive") return null;
+  assertStoreConfig(config);
+  return new DriveInbox({
+    sharedDriveId: config.DRIVE_SHARED_DRIVE_ID!,
+    getAccessToken: driveTokenProvider(
+      config.GOOGLE_SERVICE_ACCOUNT_JSON!,
+      config.DRIVE_IMPERSONATE,
+    ),
+  });
 }

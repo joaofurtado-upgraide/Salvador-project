@@ -97,7 +97,9 @@ async function main(argv: string[]): Promise<void> {
       nodeEnv: config.NODE_ENV,
     });
     if (r.status === "already") {
-      escrever("O seed já estava carregado com este seed, âncora e versão. Nada a fazer.");
+      escrever(
+        "O seed já estava carregado com este seed e versão (a âncora só conta numa carga nova). Nada a fazer.",
+      );
     } else {
       escrever(`Seed carregado (âncora ${args.anchor}).`);
       for (const [tabela, n] of Object.entries(r.counts)) escrever(`  ${tabela}: ${n}`);

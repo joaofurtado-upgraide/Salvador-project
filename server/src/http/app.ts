@@ -18,6 +18,7 @@ import {
   type FailureLimiter,
   type TokenRateLimiter,
 } from "./auth.js";
+import { createDossierRoute } from "./dossier.js";
 import { createV1 } from "./v1.js";
 
 export interface AppDeps {
@@ -53,6 +54,15 @@ export function allowedHostnames(config: Config): string[] {
       ? ["localhost", "127.0.0.1", "[::1]"]
       : [];
   return [...publicos, ...local];
+}
+
+/** Base pública da api para as ligações do dossiê: https://<primeiro PUBLIC_HOSTNAMES>; em desenvolvimento e testes, localhost. */
+export function publicBaseUrl(config: Config): string | undefined {
+  const primeiro = allowedHostnames({ ...config, NODE_ENV: "production" })[0];
+  if (primeiro) return `https://${primeiro}`;
+  return config.NODE_ENV === "development" || config.NODE_ENV === "test"
+    ? `http://localhost:${config.PORT}`
+    : undefined;
 }
 
 /**
@@ -134,10 +144,36 @@ async function logMcpRequest(req: Request): Promise<void> {
   });
 }
 
+const CAMINHOS_LOG = new Set([
+  "/mcp",
+  "/health",
+  "/v1/ping",
+  "/v1/due",
+  "/v1/intake",
+  "/v1/documents",
+]);
+
+/** Nunca regista a ligação assinada do dossiê (`/v1/dossier/<token>`): normaliza, e o resto vai como "other". */
+function caminhoParaLog(path: string): string {
+  if (path.startsWith("/v1/dossier/")) return "/v1/dossier/:token";
+  return CAMINHOS_LOG.has(path) ? path : "other";
+}
+
 export function createApp(deps: AppDeps): Hono {
   const { config, db } = deps;
   const limiter = deps.limiter ?? createFailureLimiter();
   const app = new Hono();
+  // A ligação do dossiê é assinada (HMAC): não usa o token dos Atalhos. Tem de vir antes de /v1.
+  app.route(
+    "/v1/dossier",
+    createDossierRoute({
+      db,
+      linkKey: config.DOSSIER_LINK_KEY,
+      failures: createFailureLimiter(),
+      clientIp,
+      now: deps.now,
+    }),
+  );
   app.route(
     "/v1",
     createV1({
@@ -159,6 +195,8 @@ export function createApp(deps: AppDeps): Hono {
         store: deps.store,
         rag: deps.rag,
         onDocumentStored: deps.onDocumentStored,
+        ouraEnabled: config.OURA_ENABLED,
+        dossier: { linkKey: config.DOSSIER_LINK_KEY, baseUrl: publicBaseUrl(config) },
         ...(deps.now ? { now: deps.now } : {}),
       }),
     {
@@ -220,7 +258,7 @@ export function createApp(deps: AppDeps): Hono {
 
   // Sem isto o Hono faz console.error(err) com a mensagem completa (QR3): só o código estável.
   app.onError((erro, c) => {
-    log.error("http.error", { error_code: errorCode(erro), path: c.req.path });
+    log.error("http.error", { error_code: errorCode(erro), path: caminhoParaLog(c.req.path) });
     return c.json({ error: "internal" }, 500);
   });
 

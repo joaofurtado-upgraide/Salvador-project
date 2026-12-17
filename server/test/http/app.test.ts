@@ -1,3 +1,4 @@
+import { signDossierToken } from "../../src/domain/dossier/link.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../../src/config.js";
 import type { Db } from "../../src/db/db.js";
@@ -255,5 +256,25 @@ describe("app.onError (QR3)", () => {
     expect(texto).toContain("23514");
     expect(texto).not.toContain("140/80");
     expect(consola).not.toHaveBeenCalled();
+  });
+
+  it("não regista o token da ligação do dossiê no path", async () => {
+    const saida: string[] = [];
+    vi.spyOn(process.stderr, "write").mockImplementation((c) => (saida.push(String(c)), true));
+    vi.spyOn(process.stdout, "write").mockImplementation((c) => (saida.push(String(c)), true));
+    const chave = "k".repeat(40);
+    const cfg = loadConfig({
+      NODE_ENV: "test",
+      MCP_API_KEY_SHA256: sha256,
+      DOSSIER_LINK_KEY: chave,
+    });
+    const a = createApp({ config: cfg, db: dbFalso(false) });
+    const { token } = signDossierToken(chave, "11111111-1111-4111-8111-111111111111", new Date());
+    const r = await a.request(`/v1/dossier/${token}`);
+    expect(r.status).toBe(500);
+    const texto = saida.join("");
+    expect(texto).toContain("/v1/dossier/:token");
+    expect(texto).not.toContain(token);
+    expect(texto).not.toContain("11111111-1111");
   });
 });

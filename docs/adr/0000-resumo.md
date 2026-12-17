@@ -81,7 +81,7 @@ O artefacto não fala com o servidor por `fetch`: tudo passa pelo conector, incl
 | ADR | Decisão |
 |---|---|
 | 0001 | Claude como interface (conversa, voz, artefacto), servidor próprio ligado por conector MCP remoto, Atalhos por REST. Conta Claude em plano Pro no mínimo; a lógica vive no servidor. |
-| 0002 | TypeScript com o SDK MCP oficial 2.x e Hono; Streamable HTTP sem estado num único `POST /mcp`; chave fixa em cabeçalho, com OAuth como plano B. 15 ferramentas de leitura em "Always allow" e 15 de escrita em "Always ask". |
+| 0002 | TypeScript com o SDK MCP oficial 2.x e Hono; Streamable HTTP sem estado num único `POST /mcp`; chave fixa em cabeçalho, com OAuth como plano B. 16 ferramentas de leitura em "Always allow" e 15 de escrita em "Always ask" (31). |
 | 0003 | Railway em Amesterdão: `api` sem adormecer, Postgres oficial (já traz pgvector) e `jobs`; ambiente `staging` para o MVP. Originais no Drive (0008), com o bucket como plano B; cópia para o R2 a reavaliar. Plano Hobby no staging, Pro antes do primeiro dado real. |
 | 0004 | Integração direta com as APIs da Whoop e da Oura, por polling (05:00, janela das 06:30 às 11:00, 13:00). Média só em medidas físicas comparáveis; scores de marca separados. Demo com gerador determinístico. A Oura liga-se como a Whoop; o João assume o risco dos termos (15/12/2026). |
 | 0005 | Leitura: o LLM lê o PDF ou a imagem e devolve JSON por schema; código determinístico verifica e converte unidades. Pesquisa: texto do Postgres primeiro; RAG híbrido (tsvector + pgvector) a seguir, dentro do projeto, com avaliação e flag. |
@@ -134,3 +134,16 @@ Tomadas durante o desenvolvimento para não parar o trabalho. São **Proposta** 
 - RAG: falhas de indexação por texto com no máximo 3 tentativas, que expiram ao fim de 7 dias; uma falha do embedder inteiro (sonda no início de cada execução) regista `skipped`/`not_configured` e não conta contra os textos; o limiar de distância existe mas não separa respostas de ruído com o e5-small (0005).
 - RAG: cada resultado de `search_archive` diz `via: "texto" | "significado"`, e o Claude avisa que os resultados por significado são aproximados; o pedaço das análises leva o resumo sem algarismos (corta também os de nomes como "COVID-19").
 - RAG: reindexar apaga só os pedaços do mesmo modelo.
+
+## Decisões de implementação por confirmar (iteração 4)
+
+Tomadas durante a iteração 4 (dados reais e setup, parte de código) e apontadas pela revisão final (`.superpowers/sdd/iteracao-4/final-review.md`). São **Proposta** até o João as confirmar.
+
+- **OAuth por CLI, sem rotas HTTP.** `oauth:connect` imprime o endereço de autorização e pede que se cole o endereço de retorno; o servidor não tem `/oauth/<marca>/callback` (o 0004 falava em callbacks no domínio do servidor). Proposta. Consequência: o comando é interativo e tem de correr dentro do contentor (`docs/producao.md`, secção 6).
+- **`jobs` por Dockerfile** (`railway/jobs.Dockerfile`), para trazer o `pg_dump` 18 do backup. O `NODE_ENV` não se fixa na imagem: vem sempre da variável do serviço. Proposta.
+- **PDF do dossiê só no servidor** (pdfmake), guardado como derivado em `derivados.dossier` (até 8 MiB, limpo ao fim de um dia), aberto por ligação assinada de 15 minutos (HMAC, `DOSSIER_LINK_KEY`). O artefacto chama `build_dossier`; não tem template. Proposta (ADR 0007). O `hh_app` tem DELETE só nessa tabela, por ser um derivado regenerável.
+- **`sync_wearables` substitui o `midday_sync`:** janelas 05:00, 06:30 a 11:00 e 13:00, sobre os últimos 3 dias, com a Whoop e a Oura em sequência (uma falha não trava a outra; o `error_code` leva a marca, p. ex. `oura:forbidden`). Pára para deixar pelo menos 10 minutos aos jobs seguintes. Proposta.
+- **Migrações, papel `hh_app` e seed na cadeia de arranque da `api` no staging** (sem SSH). O seed é idempotente por (seed, versão do gerador), seja qual for a âncora. Em produção o seed não corre. Proposta.
+- **Backups:** bucket próprio, cifra AES-256-GCM em blocos de 1 MiB, retenção 30 diários + 12 mensais, `BACKUP_DATABASE_URL` com credenciais de dono no `jobs` (raio de impacto aceite). Só `production` exige `BACKUP_*`. O "dead man's switch" a 36 horas fica por montar (lista de verificação). Proposta.
+- **Dossiê sem nome na capa por omissão:** o perfil não guarda o nome; `patient_name` vai no pedido (o botão do artefacto não o passa). A escolher pelo João: guardar o nome no perfil no setup, ou dizê-lo na conversa. Por decidir.
+- **Um valor que a marca passa a `UNSCORABLE` fica gravado** (não é apagado); só um `PENDING_SCORE` ou `UNSCORABLE` novo nunca vira zero (0004). Proposta.

@@ -3,29 +3,33 @@ import { lisbonDay } from "../src/domain/time.js";
 import { dueJobs, runJobs } from "../src/jobs.js";
 import { createMigratedDatabase, type TestDatabase } from "./helpers/db.js";
 import { openAppDb } from "./helpers/domain.js";
+import { MemoryBackupStore } from "../src/ops/backup-store.js";
+import type { PgTools } from "../src/ops/pg-tools.js";
+import { Readable } from "node:stream";
+import { randomBytes } from "node:crypto";
 
 describe("dueJobs", () => {
   it("inverno: Lisboa = UTC", () => {
     expect(dueJobs(new Date("2026-01-15T06:30:00Z"))).toEqual(["daily_insight"]);
-    expect(dueJobs(new Date("2026-01-15T03:45:00Z"))).toEqual(["backup"]);
+    expect(dueJobs(new Date("2026-01-15T03:30:00Z"))).toEqual(["backup"]);
     expect(dueJobs(new Date("2026-01-15T05:00:00Z"))).toEqual(["close_day"]);
-    expect(dueJobs(new Date("2026-01-15T13:00:00Z"))).toEqual(["midday_sync"]);
+    expect(dueJobs(new Date("2026-01-15T13:00:00Z"))).toEqual([]);
     expect(dueJobs(new Date("2026-01-15T11:00:00Z"))).toEqual(["daily_insight"]);
   });
 
   it("verão: Lisboa = UTC+1", () => {
     expect(dueJobs(new Date("2026-07-15T05:30:00Z"))).toEqual(["daily_insight"]);
-    expect(dueJobs(new Date("2026-07-15T02:45:00Z"))).toEqual(["backup"]);
+    expect(dueJobs(new Date("2026-07-15T02:30:00Z"))).toEqual(["backup"]);
     expect(dueJobs(new Date("2026-07-15T04:00:00Z"))).toEqual(["close_day"]);
-    expect(dueJobs(new Date("2026-07-15T12:00:00Z"))).toEqual(["midday_sync"]);
+    expect(dueJobs(new Date("2026-07-15T12:00:00Z"))).toEqual([]);
     // 06:30 UTC no verão são 07:30 em Lisboa: continua na janela da manhã
     expect(dueJobs(new Date("2026-07-15T06:30:00Z"))).toEqual(["daily_insight"]);
   });
 
   it("a janela de 15 minutos que contém a hora decide (tolerância ao atraso do cron)", () => {
     expect(dueJobs(new Date("2026-01-15T06:44:59Z"))).toEqual(["daily_insight"]);
-    expect(dueJobs(new Date("2026-01-15T03:52:00Z"))).toEqual(["backup"]);
-    expect(dueJobs(new Date("2026-01-15T13:14:00Z"))).toEqual(["midday_sync"]);
+    expect(dueJobs(new Date("2026-01-15T03:37:00Z"))).toEqual(["backup"]);
+    expect(dueJobs(new Date("2026-01-15T13:14:00Z"))).toEqual([]);
   });
 
   it("fora das horas das tarefas não há nada", () => {
@@ -38,18 +42,18 @@ describe("dueJobs", () => {
   it("dia da mudança de hora (2026-03-29): 01:00 UTC passa a ser 02:00 em Lisboa", () => {
     // Antes da mudança (00:59 UTC = 00:59 em Lisboa) e depois (01:00 UTC = 02:00 em Lisboa).
     expect(dueJobs(new Date("2026-03-29T00:59:00Z"))).toEqual([]);
-    // 03:45 em Lisboa já é verão: 02:45 UTC
-    expect(dueJobs(new Date("2026-03-29T02:45:00Z"))).toEqual(["backup"]);
-    expect(dueJobs(new Date("2026-03-29T03:45:00Z"))).toEqual([]);
+    // 03:30 em Lisboa já é verão: 02:30 UTC
+    expect(dueJobs(new Date("2026-03-29T02:30:00Z"))).toEqual(["backup"]);
+    expect(dueJobs(new Date("2026-03-29T03:30:00Z"))).toEqual([]);
     expect(dueJobs(new Date("2026-03-29T05:30:00Z"))).toEqual(["daily_insight"]);
-    expect(dueJobs(new Date("2026-03-29T12:00:00Z"))).toEqual(["midday_sync"]);
+    expect(dueJobs(new Date("2026-03-29T12:00:00Z"))).toEqual([]);
     // Na véspera ainda é inverno
     expect(dueJobs(new Date("2026-03-28T06:30:00Z"))).toEqual(["daily_insight"]);
   });
 
   it("dia da mudança de hora de outono (2026-10-25)", () => {
-    expect(dueJobs(new Date("2026-10-25T02:45:00Z"))).toEqual([]);
-    expect(dueJobs(new Date("2026-10-25T03:45:00Z"))).toEqual(["backup"]);
+    expect(dueJobs(new Date("2026-10-25T02:30:00Z"))).toEqual([]);
+    expect(dueJobs(new Date("2026-10-25T03:30:00Z"))).toEqual(["backup"]);
   });
 
   it("lisbonDay devolve a data local", () => {
@@ -95,14 +99,14 @@ describe("runJobs", () => {
     expect(n.rowCount).toBe(0);
   });
 
-  it("regista a tarefa devida como skipped/not_implemented, com o dia de Lisboa", async () => {
-    const r = await runJobs(h.db, new Date("2026-07-15T02:45:00Z"));
+  it("sem configuração de backup regista skipped/not_configured, com o dia de Lisboa", async () => {
+    const r = await runJobs(h.db, new Date("2026-07-15T02:30:00Z"));
     expect(r).toEqual([{ job: "backup", result: "skipped" }]);
     const l = await linhas("backup");
     expect(l).toHaveLength(1);
     expect(l[0]).toMatchObject({
       status: "skipped",
-      error_code: "not_implemented",
+      error_code: "not_configured",
       day: "2026-07-15",
     });
     expect(l[0]?.duration_ms).toBeGreaterThanOrEqual(0);
@@ -110,17 +114,63 @@ describe("runJobs", () => {
 
   it("idempotente por (tarefa, dia): se já há ok, não repete", async () => {
     await h.db.query(
-      "insert into sistema.job_run (job, day, status, finished_at, duration_ms) values ('midday_sync', '2026-01-20', 'ok', now(), 5)",
+      "insert into sistema.job_run (job, day, status, finished_at, duration_ms) values ('backup', '2026-01-20', 'ok', now(), 5)",
     );
-    const r = await runJobs(h.db, new Date("2026-01-20T13:00:00Z"));
-    expect(r).toEqual([{ job: "midday_sync", result: "already_done" }]);
-    expect(await linhas("midday_sync")).toHaveLength(1);
+    const r = await runJobs(h.db, new Date("2026-01-20T03:30:00Z"));
+    expect(r).toEqual([{ job: "backup", result: "already_done" }]);
+    expect(await linhas("backup")).toHaveLength(2);
   });
 
   it("um ok de outro dia não impede a execução de hoje", async () => {
-    const r = await runJobs(h.db, new Date("2026-01-21T13:00:00Z"));
-    expect(r).toEqual([{ job: "midday_sync", result: "skipped" }]);
-    expect(await linhas("midday_sync")).toHaveLength(2);
+    const r = await runJobs(h.db, new Date("2026-01-21T03:30:00Z"));
+    expect(r).toEqual([{ job: "backup", result: "skipped" }]);
+    expect(await linhas("backup")).toHaveLength(3);
+  });
+
+  it("sem configuração, a linha skipped/not_configured é uma só por dia", async () => {
+    await runJobs(h.db, new Date("2026-02-03T03:30:00Z"));
+    await runJobs(h.db, new Date("2026-02-03T03:40:00Z"));
+    const l = (await linhas("backup")).filter((x) => x.day === "2026-02-03");
+    expect(l).toHaveLength(1);
+    expect(l[0]).toMatchObject({ status: "skipped", error_code: "not_configured" });
+  });
+
+  const pgFalso = (falha: boolean): PgTools => ({
+    dumpMajor: async () => 99,
+    restoreMajor: async () => 99,
+    dump: () => {
+      const done = falha
+        ? Promise.reject(Object.assign(new Error("x"), { code: "pg_dump_failed" }))
+        : Promise.resolve();
+      done.catch(() => undefined);
+      return { stream: Readable.from([Buffer.from("dump ficticio")]), done };
+    },
+    restore: async () => undefined,
+  });
+
+  it("com configuração, o backup corre e regista ok; depois já está feito", async () => {
+    const store = new MemoryBackupStore();
+    const backup = { databaseUrl: tdb.ownerUrl, key: randomBytes(32), store, pg: pgFalso(false) };
+    const r = await runJobs(h.db, new Date("2026-02-04T03:30:00Z"), { reader: null, backup });
+    expect(r).toContainEqual({ job: "backup", result: "ok" });
+    expect(await store.list("backups/")).toEqual(["backups/2026/02/04.dump.enc"]);
+    const l = (await linhas("backup")).filter((x) => x.day === "2026-02-04");
+    expect(l).toHaveLength(1);
+    expect(l[0]).toMatchObject({ status: "ok" });
+    const de_novo = await runJobs(h.db, new Date("2026-02-04T03:40:00Z"), { reader: null, backup });
+    expect(de_novo).toContainEqual({ job: "backup", result: "already_done" });
+  });
+
+  it("backup que falha regista error com o código estável e o job falha", async () => {
+    const store = new MemoryBackupStore();
+    const backup = { databaseUrl: tdb.ownerUrl, key: randomBytes(32), store, pg: pgFalso(true) };
+    await expect(
+      runJobs(h.db, new Date("2026-02-05T03:30:00Z"), { reader: null, backup }),
+    ).rejects.toMatchObject({ code: "pg_dump_failed" });
+    const l = (await linhas("backup")).filter((x) => x.day === "2026-02-05");
+    expect(l).toHaveLength(1);
+    expect(l[0]).toMatchObject({ status: "error", error_code: "pg_dump_failed" });
+    expect(store.objects.size).toBe(0);
   });
 
   it("close_day corre a sério: grava no_answer do dia anterior e regista ok", async () => {

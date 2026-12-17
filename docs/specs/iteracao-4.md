@@ -1,6 +1,6 @@
 # Spec: Iteração 4 — Dados reais e setup (parte de código)
 
-- Estado: Em execução
+- Estado: Concluída em código (16/12/2026), sem commit; falta o setup presencial (#1, #36)
 - Data: 2026-12-15
 - Issues: #30 [D1], #31 [INF-7], #32 [INF-8], #33 [SEC-1], #34 [E6], #35 [C6]. Fora desta spec: #1 [Q-1] (perguntas) e #36 [SETUP-1] (setup presencial), que não são código.
 - Fontes:
@@ -47,10 +47,10 @@ Mais estas, novas:
 
 **Requisitos:**
 1. **Tabela `sistema.connection`.** Colunas: `brand`, estado (`connected | needs_relogin | disconnected`), scopes, tokens encriptados, `expires_at`, `updated_at`. O `hh_app` não apaga ligações (sem DELETE).
-2. **`start`.** Exige a chave dos Atalhos ou um token de setup de uso único (`SETUP_TOKEN`, válido 1 hora). Gera um `state` aleatório com pelo menos 8 caracteres (Whoop) e PKCE (Oura), guarda-os com validade de 10 minutos e redireciona para a página de autorização da marca. Scopes:
+2. **`oauth:connect <whoop|oura>`** (CLI de operador, decisão do João de 15/12/2026: o fluxo que o Salvador já usa, sem rotas HTTP, sem tabela de `state` e sem `SETUP_TOKEN`). Gera um `state` aleatório com pelo menos 8 caracteres (Whoop) e PKCE (Oura), imprime o URL de autorização da marca e pede que se cole o URL de retorno completo. Valida o `state` (e o `code_verifier` na Oura), troca o `code` por tokens e grava-os encriptados. Mensagens em PT-PT, sem tokens nem detalhes técnicos no ecrã nem nos logs. O `redirect_uri` é configurável por marca (`WHOOP_REDIRECT_URI`, `OURA_REDIRECT_URI`) e tem de ser igual ao registado na app da marca; não precisa de servir nenhuma página. Scopes:
    - Whoop: `read:recovery read:cycles read:sleep read:workout read:body_measurement read:profile offline`.
    - Oura: `daily spo2 heart_health workout personal`.
-3. **`callback`.** Valida o `state`, troca o `code` por tokens, grava encriptado e mostra uma página simples em PT-PT ("Whoop ligada. Pode fechar esta janela."). Os erros também aparecem em PT-PT, sem detalhes técnicos.
+3. Religar uma marca (`needs_relogin`) é correr o mesmo comando outra vez; substitui os tokens e volta a `connected`.
 4. **`getAccessToken(brand)`.** Faz o refresh quando faltam menos de 5 minutos para expirar:
    - corre com lock (advisory) por marca;
    - grava o refresh token novo antes de devolver o access token;

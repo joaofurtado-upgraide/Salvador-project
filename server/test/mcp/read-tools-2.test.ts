@@ -434,7 +434,7 @@ describe("get_status", () => {
 
   it("com ligações, sincronizações, heartbeat, documentos e tarefas", async () => {
     await h2.db.query(
-      `insert into sistema.oauth_token (provider, ciphertext) values ('whoop', '\\x00')`,
+      `insert into sistema.connection (brand, status) values ('whoop', 'connected'), ('oura', 'needs_relogin')`,
     );
     await h2.db.query(
       `insert into arquivo.raw_sync (source, endpoint, payload, fetched_at) values
@@ -472,7 +472,7 @@ describe("get_status", () => {
       last_day_with_data: "2026-12-12",
     });
     expect(s.oura).toEqual({
-      connection: "not_connected",
+      connection: "needs_relogin",
       last_sync_at: "2026-12-13T08:00:00.000Z",
       last_day_with_data: "2026-12-13",
     });
@@ -485,5 +485,20 @@ describe("get_status", () => {
     expect(tamanho(r)).toBeLessThan(100_000);
     const tarde = criarCliente(h2.db, new Date("2026-12-14T14:30:00Z"));
     expect(sc(await tarde.chamar("get_status", {})).shortcuts.stale).toBe(true);
+  });
+
+  it("com OURA_ENABLED=false diz 'Oura desligada' (os dados já guardados continuam à vista)", async () => {
+    const c = criarCliente(h2.db, new Date("2026-12-14T12:00:00Z"), {}, { OURA_ENABLED: "false" });
+    const s = sc(await c.chamar("get_status", {}));
+    expect(s.oura).toMatchObject({ connection: "disabled", note: "Oura desligada" });
+    // O que já estava gravado continua à vista.
+    expect(s.oura).toHaveProperty("last_sync_at");
+    expect(s.whoop.connection).not.toBe("disabled");
+    expect(s.whoop.note).toBeUndefined();
+    // Ligada (omissão): sem nota.
+    const ligada = criarCliente(h2.db, new Date("2026-12-14T12:00:00Z"));
+    const normal = sc(await ligada.chamar("get_status", {}));
+    expect(normal.oura.connection).not.toBe("disabled");
+    expect(normal.oura.note).toBeUndefined();
   });
 });

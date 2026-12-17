@@ -33,7 +33,7 @@ A demo só sabe responder às chamadas de `data/calls.json`: se um ecrã passar 
 
 - **Capacidade `mcp`:** `const mcp = await claude.use("mcp")` devolve o namespace ou `null`. Pode demorar a resolver, por isso o ecrã desenha logo com a demo e passa para o conector quando ele chega. Sem conector (`null`, ou erros `server_not_connected`, `selection_required`, `server_not_found`, `not_granted`, `capability_disabled`, `capability_removed`, `held_export`), fica na demo com um aviso.
 - **Leituras:** `mcp.watchTool("Health Hub", tool, input, handler)` (input `null` se não houver argumentos), que devolve a função para cancelar. `result.payload` é o `structuredContent`; `result.cache.storedAt` dá o "Atualizado às…". Erros transitórios (`server_unavailable`, `upstream_error` com `retryable`) repetem uma vez, com atraso aleatório; os dados já mostrados mantêm-se. Recusas (`needs_reauth`, `server_not_connected`, `blocked_by_policy`, `approval_required`) retiram os dados. `approval_required` mostra um botão "Autorizar" que repete as leituras pendentes uma vez por `callTool`. Nas escritas, "Autorizar" repete a mesma escrita com o mesmo ficheiro.
-- **Escritas:** `await mcp.callTool("Health Hub", tool, input)`. O artefacto só escreve com `set_today_metrics` e `upload_document`. Uma escrita que falha nunca se repete sozinha. Depois de escrever, `mcp.invalidate("Health Hub", tool)` para as leituras refrescarem. **`confirm_document` nunca se chama daqui**: confirmar faz-se na conversa.
+- **Escritas:** `await mcp.callTool("Health Hub", tool, input)`. O artefacto só escreve com `set_today_metrics`, `upload_document` e `build_dossier` (esta só cria o PDF do dossiê, sem efeito clínico). Uma escrita que falha nunca se repete sozinha. Depois de escrever, `mcp.invalidate("Health Hub", tool)` para as leituras refrescarem. **`confirm_document` nunca se chama daqui**: confirmar faz-se na conversa.
 - **Upload (botão "+"):** `<input type="file">` e `upload_document`. Se `await mcp.listTools()` der `fileArgs === true`, o ficheiro vai (até 16 MiB) em `content_base64: { $file: { data, name, type } }`. Sem `fileArgs`, o base64 vai inline só até 1 MiB. Acima disso (ou acima de 16 MiB), o ecrã diz para usar o Atalho "Guardar no Health Hub".
 - **Dados nunca são markup:** tudo entra no DOM como texto (`textContent`); ligações vindas dos dados só abrem se começarem por `https://`.
 - **Armazenamento:** `localStorage` guarda só o ecrã e o período escolhidos (com `try/catch`). Nada de dados de saúde.
@@ -67,7 +67,7 @@ Não faz parte desta tarefa. Passos:
           "get_today", "list_metrics", "get_daily_insight", "get_metrics", "get_labs",
           "get_supplements", "get_supplement_changes", "get_intakes", "get_measurements",
           "list_documents", "search_archive", "get_document", "get_document_link", "get_status",
-          "set_today_metrics", "upload_document"
+          "set_today_metrics", "upload_document", "build_dossier"
         ]
       }
     ]
@@ -75,7 +75,11 @@ Não faz parte desta tarefa. Passos:
 }
 ```
 
-4. Na primeira abertura o Claude pede a aprovação de cada ferramenta *(por confirmar no claude.ai)*. Manter "Pedir sempre" nas duas escritas.
+4. Na primeira abertura o Claude pede a aprovação de cada ferramenta *(por confirmar no claude.ai)*. Manter "Pedir sempre" nas três escritas.
 5. Testar no iPhone (app do Claude e Safari): abrir, aprovar, ver os 4 cartões, enviar um PDF pelo "+", abrir um original (ADR 0007, ponto 10).
 
-`get_dossier_data` (E6) e `confirm_document` ficam de fora do manifesto: o primeiro só entra com o ecrã do dossiê; o segundo nunca.
+## Dossiê (E6)
+
+O botão "Dossiê" do ecrã Análises chama `build_dossier` (últimos 12 meses, todas as secções, língua pt) e mostra a ligação assinada de 15 minutos, aberta por um `<a href>` (só se for `https://`). O PDF é gerado **no servidor** (pdfmake, `server/src/domain/dossier/pdf.ts`): partilhar o template com o artefacto exigiria um passo de build que o artefacto não tem, e a plataforma só dá `downloads.save` com os bytes na página, que a CSP não deixa buscar. Escolher secções, período ou médico faz-se na conversa (`get_dossier_data` e `build_dossier`).
+
+`get_dossier_data` e `confirm_document` ficam de fora do manifesto: o primeiro é para a conversa; o segundo nunca.

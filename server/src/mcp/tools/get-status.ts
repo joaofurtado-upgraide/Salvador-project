@@ -4,7 +4,8 @@ import { defineReadTool, toolNow } from "../registry.js";
 import { parseOrDomainError } from "../validate.js";
 
 const marca = z.object({
-  connection: z.enum(["connected", "not_connected"]),
+  connection: z.enum(["connected", "needs_relogin", "disconnected", "not_connected", "disabled"]),
+  note: z.string().optional(),
   last_sync_at: z.string().nullable(),
   last_day_with_data: z.string().nullable(),
 });
@@ -13,7 +14,9 @@ export const getStatusTool = defineReadTool({
   name: "get_status",
   title: "Estado do sistema",
   description:
-    "Estado do sistema: ligação, última sincronização e último dia com dados do Whoop e do Oura; " +
+    "Estado do sistema: ligação (connected, needs_relogin, disconnected, not_connected ou disabled), última sincronização e último dia com dados do Whoop e do Oura; " +
+    "se uma ligação estiver em needs_relogin, avisa o utilizador de que é preciso voltar a ligar a marca (o operador corre oauth:connect); " +
+    'se a Oura estiver em disabled, está desligada por configuração ("Oura desligada"): não sincroniza, mas os dados já guardados continuam a valer; ' +
     "último pedido dos Atalhos do iPhone e se estão parados (stale); documentos por ler, pendentes e com erro de leitura; " +
     "última execução de cada tarefa agendada. Usa quando houver dúvidas sobre dados em falta ou desatualizados.",
   phase: "v1",
@@ -26,5 +29,7 @@ export const getStatusTool = defineReadTool({
     jobs: z.array(z.object({ job: z.string(), status: z.string(), started_at: z.string() })),
   }),
   handler: async (input, deps) =>
-    getStatus(deps.db, parseOrDomainError(getStatusInput, input), toolNow(deps)),
+    getStatus(deps.db, parseOrDomainError(getStatusInput, input), toolNow(deps), {
+      ouraEnabled: deps.ouraEnabled ?? true,
+    }),
 });

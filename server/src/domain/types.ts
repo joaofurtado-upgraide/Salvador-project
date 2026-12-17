@@ -2,7 +2,7 @@ import type { Db, Queryable } from "../db/db.js";
 
 export type { Db, Queryable };
 
-export type Channel = "mcp" | "rest" | "job" | "seed";
+export type Channel = "mcp" | "rest" | "job" | "seed" | "operator";
 
 export interface Ctx {
   channel: Channel;

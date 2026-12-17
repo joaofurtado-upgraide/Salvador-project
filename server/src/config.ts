@@ -1,4 +1,18 @@
 import { z } from "zod";
+import { OperatorError } from "./domain/errors.js";
+import { isValidEncryptionKey } from "./oauth/crypto.js";
+import { BACKUP_RESTORE_VARS } from "./ops/backup-vars.js";
+
+/** Interruptor: aceita true/false/1/0 sem distinguir maiúsculas (em emergência, "False" ou "0" têm de funcionar). */
+function booleanFlag(porOmissao: "true" | "false") {
+  return z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.enum(["true", "false", "1", "0"]))
+    .default(porOmissao)
+    .transform((v) => v === "true" || v === "1");
+}
 
 const esquema = z
   .object({
@@ -17,6 +31,9 @@ const esquema = z
     // Um ou dois hashes SHA-256 (hex) do token dos Atalhos do iPhone (/v1), separados por vírgula.
     // Opcional aqui; obrigatório em staging e production (verificado no arranque do serviço api).
     SHORTCUTS_TOKEN_SHA256: z.string().min(1).optional(),
+    // Chave HMAC das ligações assinadas do dossiê (E6, 15 minutos). Mínimo de 32 caracteres. Sem ela,
+    // build_dossier responde com erro claro e GET /v1/dossier/:token dá 404.
+    DOSSIER_LINK_KEY: z.string().min(32).optional(),
     // Nomes de anfitrião públicos aceites em /mcp (proteção contra DNS rebinding), separados por vírgula.
     PUBLIC_HOSTNAMES: z.string().optional(),
     // Onde ficam os originais (PDF, fotografias): Drive partilhado, bucket S3 ou memória (só testes/desenvolvimento).
@@ -43,10 +60,7 @@ const esquema = z
     LLM_PRICE_INPUT_USD_PER_MTOK: z.coerce.number().positive().optional(),
     LLM_PRICE_OUTPUT_USD_PER_MTOK: z.coerce.number().positive().optional(),
     // RAG (iteração 3): sem RAG_ENABLED=true o job index_archive não corre e a pesquisa fica só por texto.
-    RAG_ENABLED: z
-      .enum(["true", "false"])
-      .default("false")
-      .transform((v) => v === "true"),
+    RAG_ENABLED: booleanFlag("false"),
     // Fornecedor dos embeddings: fake (só testes), local (modelo aberto no processo) ou voyage (API).
     EMBEDDINGS_DRIVER: z.enum(["fake", "local", "voyage"]).default("local"),
     // Modelo do driver (local: Xenova/multilingual-e5-small; voyage: voyage-4).
@@ -60,6 +74,37 @@ const esquema = z
     EMBEDDINGS_MAX_DISTANCE: z.coerce.number().positive().max(2).optional(),
     // Chave da API da Voyage AI (obrigatória com EMBEDDINGS_DRIVER=voyage).
     VOYAGE_API_KEY: z.string().min(1).optional(),
+    // Ligações às marcas (iteração 4, D1). Credenciais da app registada em cada marca; só existem em
+    // produção (no staging não há marcas ligadas).
+    WHOOP_CLIENT_ID: z.string().min(1).optional(),
+    WHOOP_CLIENT_SECRET: z.string().min(1).optional(),
+    // Tem de ser igual ao registado na app da marca; não precisa de servir nenhuma página.
+    WHOOP_REDIRECT_URI: z.url().optional(),
+    // URLs da marca (omissão: os oficiais, em oauth/whoop-oauth.ts); os testes apontam para servidores falsos.
+    WHOOP_AUTH_URL: z.url().optional(),
+    WHOOP_TOKEN_URL: z.url().optional(),
+    // Base da API de dados da Whoop (omissão: a oficial, em sync/whoop.ts); os testes apontam para um servidor falso.
+    WHOOP_API_URL: z.url().optional(),
+    OURA_CLIENT_ID: z.string().min(1).optional(),
+    OURA_CLIENT_SECRET: z.string().min(1).optional(),
+    OURA_REDIRECT_URI: z.url().optional(),
+    OURA_AUTH_URL: z.url().optional(),
+    OURA_TOKEN_URL: z.url().optional(),
+    // Base da API de dados da Oura (omissão: a oficial, em sync/oura.ts); os testes apontam para um servidor falso.
+    OURA_API_URL: z.url().optional(),
+    // Interruptor de emergência (ADR 0004): false desliga a Oura sem deploy.
+    OURA_ENABLED: booleanFlag("true"),
+    // 32 bytes em base64 (AES-256-GCM dos tokens OAuth). Obrigatória se houver credenciais de uma marca.
+    TOKEN_ENCRYPTION_KEY: z.string().min(1).optional(),
+    // Backups (INF-7): bucket S3 próprio (nunca o dos originais), ligação à base com permissão de leitura
+    // total (dono do esquema) e chave AES-256-GCM própria. Definem-se todas em conjunto, ou nenhuma.
+    BACKUP_DATABASE_URL: z.string().min(1).optional(),
+    BACKUP_ENCRYPTION_KEY: z.string().min(1).optional(),
+    BACKUP_S3_ENDPOINT: z.string().min(1).optional(),
+    BACKUP_S3_BUCKET: z.string().min(1).optional(),
+    BACKUP_S3_REGION: z.string().min(1).optional(),
+    BACKUP_S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+    BACKUP_S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   })
   .refine((c) => c.EMBEDDINGS_DRIVER !== "voyage" || c.VOYAGE_API_KEY !== undefined, {
     message: "EMBEDDINGS_DRIVER=voyage exige VOYAGE_API_KEY",
@@ -71,6 +116,83 @@ const esquema = z
       c.EMBEDDINGS_MODEL === undefined ||
       c.EMBEDDINGS_MODEL.startsWith("voyage"),
     { message: "EMBEDDINGS_MODEL não é um modelo da Voyage", path: ["EMBEDDINGS_MODEL"] },
+  )
+  .refine((c) => (c.WHOOP_CLIENT_ID === undefined) === (c.WHOOP_CLIENT_SECRET === undefined), {
+    message: "WHOOP_CLIENT_ID e WHOOP_CLIENT_SECRET definem-se em conjunto",
+    path: ["WHOOP_CLIENT_SECRET"],
+  })
+  .refine((c) => (c.OURA_CLIENT_ID === undefined) === (c.OURA_CLIENT_SECRET === undefined), {
+    message: "OURA_CLIENT_ID e OURA_CLIENT_SECRET definem-se em conjunto",
+    path: ["OURA_CLIENT_SECRET"],
+  })
+  .refine(
+    (c) =>
+      (c.WHOOP_CLIENT_ID === undefined && c.OURA_CLIENT_ID === undefined) ||
+      c.TOKEN_ENCRYPTION_KEY !== undefined,
+    {
+      message: "Há credenciais de uma marca: falta TOKEN_ENCRYPTION_KEY",
+      path: ["TOKEN_ENCRYPTION_KEY"],
+    },
+  )
+  .refine(
+    (c) => c.TOKEN_ENCRYPTION_KEY === undefined || isValidEncryptionKey(c.TOKEN_ENCRYPTION_KEY),
+    {
+      message: "TOKEN_ENCRYPTION_KEY tem de ser 32 bytes em base64",
+      path: ["TOKEN_ENCRYPTION_KEY"],
+    },
+  )
+  .refine(
+    (c) => {
+      const definidas = BACKUP_RESTORE_VARS.filter((v) => c[v] !== undefined).length;
+      if (definidas !== 0 && definidas !== BACKUP_RESTORE_VARS.length) return false;
+      // A ligação à base é do backup; sem o bucket e a chave não faz sentido sozinha.
+      return definidas > 0 || c.BACKUP_DATABASE_URL === undefined;
+    },
+    {
+      message:
+        "As variáveis BACKUP_* definem-se em conjunto (BACKUP_DATABASE_URL, só para o backup)",
+      path: ["BACKUP_ENCRYPTION_KEY"],
+    },
+  )
+  .refine(
+    (c) => c.BACKUP_ENCRYPTION_KEY === undefined || isValidEncryptionKey(c.BACKUP_ENCRYPTION_KEY),
+    {
+      message: "BACKUP_ENCRYPTION_KEY tem de ser 32 bytes em base64",
+      path: ["BACKUP_ENCRYPTION_KEY"],
+    },
+  )
+  .refine(
+    (c) =>
+      c.BACKUP_ENCRYPTION_KEY === undefined || c.BACKUP_ENCRYPTION_KEY !== c.TOKEN_ENCRYPTION_KEY,
+    {
+      message: "BACKUP_ENCRYPTION_KEY tem de ser diferente de TOKEN_ENCRYPTION_KEY",
+      path: ["BACKUP_ENCRYPTION_KEY"],
+    },
+  )
+  .refine(
+    (c) =>
+      c.NODE_ENV === "development" ||
+      c.NODE_ENV === "test" ||
+      [c.WHOOP_AUTH_URL, c.WHOOP_TOKEN_URL, c.OURA_AUTH_URL, c.OURA_TOKEN_URL].every(
+        (u) => u === undefined || u.startsWith("https://"),
+      ),
+    { message: "Os URLs das marcas têm de ser https", path: ["WHOOP_TOKEN_URL"] },
+  )
+  .refine(
+    (c) =>
+      c.NODE_ENV === "development" ||
+      c.NODE_ENV === "test" ||
+      c.WHOOP_API_URL === undefined ||
+      c.WHOOP_API_URL.startsWith("https://"),
+    { message: "O URL da API da Whoop tem de ser https", path: ["WHOOP_API_URL"] },
+  )
+  .refine(
+    (c) =>
+      c.NODE_ENV === "development" ||
+      c.NODE_ENV === "test" ||
+      c.OURA_API_URL === undefined ||
+      c.OURA_API_URL.startsWith("https://"),
+    { message: "O URL da API da Oura tem de ser https", path: ["OURA_API_URL"] },
   );
 
 export type Config = Readonly<z.infer<typeof esquema>>;
@@ -83,7 +205,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const resultado = esquema.safeParse(env);
   if (!resultado.success) {
     const nomes = [...new Set(resultado.error.issues.map((i) => String(i.path[0] ?? "?")))];
-    throw new Error(`Configuração inválida nas variáveis: ${nomes.join(", ")}`);
+    throw new OperatorError(`Configuração inválida nas variáveis: ${nomes.join(", ")}`);
   }
   return Object.freeze(resultado.data);
 }

@@ -4,6 +4,7 @@
 import { z } from "zod";
 import type { Db } from "../db/db.js";
 import { runWrite } from "./audit.js";
+import { doctorKeys, normalizarLingua } from "./doctors.js";
 import { DomainError } from "./errors.js";
 import type { Ctx } from "./types.js";
 
@@ -12,7 +13,15 @@ const BLOCOS = ["manha", "almoco", "jantar", "noite"] as const;
 export const doctorInput = z.strictObject({
   name: z.string().trim().min(1),
   specialty: z.string().nullable(),
-  language: z.string().nullable(),
+  language: z
+    .string()
+    .nullable()
+    .transform((v, c) => {
+      if (v === null) return null;
+      const l = normalizarLingua(v);
+      if (l === null) c.addIssue({ code: "custom", message: "Língua deve ser pt, en, es ou fr." });
+      return l;
+    }),
 });
 
 /** Devolve os ids pela mesma ordem. */
@@ -31,10 +40,23 @@ export function ingestDoctors(
       async run(tx, input) {
         const ids: string[] = [];
         for (const d of input) {
-          const r = await tx.query<{ id: string }>(
-            "insert into factos.doctor (name, specialty, language) values ($1, $2, $3) returning id",
-            [d.name, d.specialty, d.language],
-          );
+          const k = doctorKeys(d.name, d.specialty);
+          // Par repetido: recusa (em vez de reutilizar), para o seed não esconder dados maus.
+          const r = await tx
+            .query<{ id: string }>(
+              `insert into factos.doctor (name, specialty, language, name_key, specialty_key)
+               values ($1, $2, $3, $4, $5) returning id`,
+              [d.name, d.specialty, d.language, k.name_key, k.specialty_key],
+            )
+            .catch((e: unknown) => {
+              if ((e as { code?: string }).code === "23505") {
+                throw new DomainError(
+                  "DUPLICATE",
+                  "Médico repetido: já existe o mesmo nome com a mesma especialidade.",
+                );
+              }
+              throw e;
+            });
           ids.push((r.rows[0] as { id: string }).id);
         }
         return { result: ids, entityId: null, fields: ["name", "specialty", "language"] };

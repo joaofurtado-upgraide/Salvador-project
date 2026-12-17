@@ -50,10 +50,13 @@ const WRITE_TOOLS = [
   "update_supplement",
   "stop_supplement",
   "set_block_time",
+  "set_metric_source",
   "set_today_metrics",
   "log_intake",
   "add_note",
   "update_profile",
+  "upsert_doctor",
+  "build_dossier",
   "upload_document",
   "confirm_document",
   "reject_document",
@@ -335,6 +338,18 @@ describe("suplementos por voz (tools/call)", () => {
   it("set_block_time muda a hora do bloco", async () => {
     const r = await chamar("set_block_time", { block: "manha", time: "08:30" });
     expect(r.body.result.structuredContent).toMatchObject({ block: "manha", time: "08:30" });
+  });
+
+  it("set_metric_source muda a fonte e rejeita scores de marca", async () => {
+    const r = await chamar("set_metric_source", { metric: "hrv", source: "whoop" });
+    expect(r.body.result.structuredContent).toMatchObject({ metric: "hrv", source: "whoop" });
+    const m = await rpc(app, key, "tools/call", { name: "list_metrics", arguments: {} });
+    const hrv = (m.body.result.structuredContent.metrics as Array<Record<string, unknown>>).find(
+      (x) => x["key"] === "hrv",
+    );
+    expect(hrv?.["source_rule"]).toBe("whoop");
+    const e = await chamar("set_metric_source", { metric: "whoop_recovery", source: "oura" });
+    expect(e.body.result.isError).toBe(true);
   });
 
   it("as instructions pedem a frase de confirmação antes de alterar suplementos", async () => {

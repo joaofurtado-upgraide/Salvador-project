@@ -36,6 +36,8 @@ export interface ProfileResult {
     name: string;
     specialty: string | null;
     language: string | null;
+    email: string | null;
+    clinic: string | null;
   }>;
 }
 
@@ -59,7 +61,7 @@ export async function getProfile(
          from factos.medication order by started_on nulls last, name`,
     ),
     db.query<ProfileResult["doctors"][number]>(
-      "select id, name, specialty, language from factos.doctor order by name",
+      "select id, name, specialty, language, email, clinic from factos.doctor order by name, id",
     ),
   ]);
   const linha = p.rows[0];

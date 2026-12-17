@@ -80,7 +80,7 @@ describe("catálogo de privilégios do hh_app", () => {
     });
   });
 
-  it("nenhuma tabela de nenhum schema tem DELETE nem TRUNCATE (salvo archive_chunk, regenerável); audit_log sem UPDATE", async () => {
+  it("nenhuma tabela de nenhum schema tem DELETE nem TRUNCATE (salvo archive_chunk e dossier, regeneráveis); audit_log sem UPDATE", async () => {
     await withClient(db.ownerUrl, async (c) => {
       const t = await c.query<{ s: string; t: string }>(
         `select table_schema as s, table_name as t from information_schema.tables
@@ -89,8 +89,14 @@ describe("catálogo de privilégios do hh_app", () => {
       expect(t.rowCount).toBeGreaterThan(25);
       for (const { s, t: tabela } of t.rows) {
         for (const priv of ["DELETE", "TRUNCATE"]) {
-          // derivados.archive_chunk é regenerável: reindexar apaga os pedaços de versões antigas.
-          if (priv === "DELETE" && `${s}.${tabela}` === "derivados.archive_chunk") continue;
+          // Derivados regeneráveis: reindexar apaga os pedaços de versões antigas (archive_chunk) e
+          // build_dossier limpa os PDFs com mais de um dia (dossier).
+          if (
+            priv === "DELETE" &&
+            ["derivados.archive_chunk", "derivados.dossier"].includes(`${s}.${tabela}`)
+          ) {
+            continue;
+          }
           const r = await c.query("select has_table_privilege('hh_app', $1, $2) as ok", [
             `${s}.${tabela}`,
             priv,
@@ -105,8 +111,14 @@ describe("catálogo de privilégios do hh_app", () => {
       expect(await upd("sistema.schema_migration")).toBe(false);
       expect(await upd("factos.supplement_change")).toBe(false);
       expect(await upd("derivados.archive_chunk")).toBe(false);
+      // Ligações OAuth: o hh_app grava e atualiza (refresh), mas não apaga (já coberto acima).
+      expect(await upd("sistema.connection")).toBe(true);
+      // Pasta `Entrada` do Drive: token de página e fila de ficheiros (sem delete, já coberto acima).
+      expect(await upd("sistema.drive_inbox_state")).toBe(true);
+      expect(await upd("sistema.drive_inbox_file")).toBe(true);
       expect(await upd("factos.supplement_version")).toBe(true);
       expect(await upd("factos.profile")).toBe(true);
+      expect(await upd("factos.doctor")).toBe(true);
       const sel = await c.query(
         "select has_table_privilege('hh_app', 'sistema.schema_migration', 'SELECT') as ok",
       );

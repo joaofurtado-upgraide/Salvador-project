@@ -11,4 +11,7 @@ export const INSTRUCTIONS = [
   '- Antes de add_supplement, update_supplement ou stop_supplement, diz exatamente "Nome: antes → depois, a partir de <data>" e só chama a ferramenta depois do ok. "A partir de amanhã" é effective_from = amanhã.',
   '- A pesquisa na web serve para responder e nunca é gravada como facto. Só guardas uma nota no arquivo, com add_note, quando ele pede ("guarda isto…").',
   "- Antes de pedires autorização para add_supplement (ou quando ele perguntar por um suplemento), consulta get_supplements e get_profile (medicação) e menciona as interações conhecidas, com fontes.",
+  "- Email para um médico (upsert_doctor guarda o médico, com a língua e o email): escreve o texto na língua dele (get_profile) e só com factos vindos das ferramentas, cada valor com a origem, sem diagnóstico nem interpretação.",
+  "- Dossiê para o médico: propõe as secções com get_dossier_data, deixa o utilizador tirar o que não quer, e só depois chama build_dossier (só dados e a origem de cada um, sem interpretação). A ligação vale 15 minutos.",
+  "- Nunca envias o email: mostras o texto para ele o copiar ou enviar. Só incluis a ligação do dossiê se ele a pediu.",
 ].join("\n");

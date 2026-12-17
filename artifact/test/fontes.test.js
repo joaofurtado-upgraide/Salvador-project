@@ -103,7 +103,7 @@ describe("FonteMcp", () => {
     expect(SERVIDOR).toBe("Health Hub");
   });
 
-  it("manifesto mínimo: leituras do ADR, get_today e só duas escritas; nunca confirm_document", () => {
+  it("manifesto mínimo: leituras do ADR, get_today e só três escritas (a do dossiê não tem efeito clínico); nunca confirm_document", () => {
     const tools = MANIFESTO.mcp.servers[0].tools;
     expect(MANIFESTO.mcp.servers[0].server).toBe("Health Hub");
     expect(tools).toEqual(
@@ -115,9 +115,11 @@ describe("FonteMcp", () => {
         "get_document_link",
         "set_today_metrics",
         "upload_document",
+        "build_dossier",
       ]),
     );
-    expect(FERRAMENTAS_ESCRITA).toEqual(["set_today_metrics", "upload_document"]);
+    expect(FERRAMENTAS_ESCRITA).toEqual(["set_today_metrics", "upload_document", "build_dossier"]);
+    expect(tools).not.toContain("get_dossier_data");
     expect(tools).not.toContain("confirm_document");
     expect(tools).not.toContain("reject_document");
     expect(new Set(tools).size).toBe(tools.length);

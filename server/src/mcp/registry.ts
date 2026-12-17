@@ -25,6 +25,10 @@ export interface ToolDeps {
   rag?: SearchDeps | undefined;
   /** Gancho "documento guardado" (a leitura liga-se aqui). */
   onDocumentStored?: OnDocumentStored | undefined;
+  /** `OURA_ENABLED`: com false, o `get_status` diz "Oura desligada". Omissão: ligada. */
+  ouraEnabled?: boolean | undefined;
+  /** Dossiê (E6): chave da ligação assinada (DOSSIER_LINK_KEY) e base pública da api. Sem chave, build_dossier recusa. */
+  dossier?: { linkKey: string | undefined; baseUrl: string | undefined } | undefined;
 }
 
 export function toolNow(deps: ToolDeps): Date {

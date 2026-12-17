@@ -6,6 +6,46 @@ Guia para o João criar o staging. O repositório traz o código e a configuraç
 
 Regras do staging: **só dados gerados** (nunca dados reais), região UE, sem proxy TCP público na base de dados. Custo esperado: **menos de 10 USD/mês** (QR12): dois serviços pequenos e um Postgres. Confirmar no separador "Usage" ao fim de uma semana.
 
+## Estado atual (16/12/2026)
+
+O staging existe e está no ar, com dados gerados e o RAG ligado (decisão do João, ADR 0005). Foi criado pela CLI a pedido explícito do João.
+
+- Projeto Railway `salvador-health-app`, ambiente `staging` (EU West, Amesterdão). O ambiente `production` fica vazio até ao setup com o utilizador final; o serviço vazio que já lá estava não foi mexido.
+- Serviços:
+  - `Postgres` 18, a imagem oficial, que já traz pgvector;
+  - `api`, com o domínio `api-staging-1055df4c.up.railway.app`;
+  - `jobs`, com o cron de 15 em 15 minutos.
+- Bucket `originais` (ams), ligado à `api` e ao `jobs` por referências.
+- A `api` e o `jobs` têm cada um o seu volume em `/data`, e `EMBEDDINGS_CACHE_DIR=/data/models`.
+- A cadeia de arranque da `api` no staging real já leva `--anchor 2026-12-16` no `seed:staging:built` (mitigação do João, definida na interface). Com o seed idempotente por (seed, versão) já não é necessária, mas pode ficar.
+- Commit no ar: `9e69ad5` (iteração 3). Ainda sem `ANTHROPIC_API_KEY`: o João define-a na `api` e no `jobs` pela interface.
+- A chave do conector e o token dos Atalhos foram entregues ao João fora do repositório. Só os hashes estão no Railway.
+
+### O que o primeiro deploy ensinou
+
+1. **O Railpack não lê o `startCommand` do `railway.json`** quando o caminho do ficheiro não está nas definições do serviço. Há duas formas de o resolver:
+   - definir `RAILPACK_BUILD_CMD` e `RAILPACK_START_CMD` em cada serviço (só vale para a `api`; o `jobs` passou a usar o Dockerfile, ver abaixo);
+   - fazer o `railway up` com o ficheiro do serviço copiado para `railway.json` na raiz.
+
+   O `cronSchedule` do `jobs` só ficou aplicado com a segunda forma. O `railway environment edit` não aplicou nada: responde "No changes to apply".
+2. **O `onnxruntime-node`** (dependência do modelo local do RAG) tenta descarregar binários CUDA no `postinstall` e falha no build. Resolve-se com `ONNXRUNTIME_NODE_INSTALL=skip` nos dois serviços. Os binários de CPU já vêm no pacote.
+3. **Sem chave SSH registada na conta do Railway** não há `railway ssh`. Por isso o arranque da `api` encadeia, nesta ordem: `db:migrate:built`, `db:app-role:built`, `seed:staging:built` e `start:api`. Os quatro são idempotentes: as migrações só aplicam as que faltam, o papel e o seed saem sem fazer nada se já estiver tudo feito. O seed é idempotente pelo par (seed, versão do gerador): com o mesmo par, sai com sucesso seja qual for a `--anchor` (a âncora só conta numa carga nova); outro seed ou outra versão do gerador recusa. O `RAILPACK_START_CMD` da `api` tem esta cadeia. Em produção, o `seed` sai da cadeia (aliás, recusa correr).
+4. **O `index_archive` indexa o que existir na execução seguinte do cron.** Depois de um seed novo, a pesquisa responde `retrieval: "text"` até essa execução.
+
+> **O `jobs` usa o Dockerfile** (`railway/jobs.Dockerfile`, escolhido por `railway/jobs.json`) desde 16/12/2026, para trazer o `pg_dump` 18 do backup (`docs/producao.md`). Não tem `RAILPACK_BUILD_CMD` nem `RAILPACK_START_CMD`; o `ONNXRUNTIME_NODE_INSTALL=skip` já está no Dockerfile. Com um Dockerfile o serviço precisa de `RAILWAY_DOCKERFILE_PATH` ou do caminho do ficheiro de configuração indicado nas definições (como no ponto 1 acima). Ainda **não foi feito deploy** com esta imagem no staging.
+
+### O que muda com o deploy da iteração 4 no staging
+
+Antes do primeiro deploy (`railway up`, só a pedido do João):
+
+1. **`NODE_ENV`.** O Dockerfile do `jobs` já não fixa `NODE_ENV`: o valor vem sempre da variável do serviço. Confirmar na interface que o `jobs` **e** a `api` têm `NODE_ENV=staging` **antes** do deploy. Sem ele o `jobs` corre em `development` (e a `api` não valida o `Host`). Nunca `production` no staging: exigiria `BACKUP_*`.
+2. **`jobs` por Dockerfile.** Já descrito acima (caminho do ficheiro de configuração nas definições do serviço, sem `RAILPACK_*` herdados).
+3. **Migrações 0017 a 0021.** Correm sozinhas na cadeia de arranque da `api` (`db:migrate:built`). São compatíveis com a base do staging, que tem dados do seed. A 0017 apaga `sistema.oauth_token`, que nada usava. Entre a migração e o novo código, o `get_status` antigo pode falhar durante segundos.
+4. **Âncora do seed.** Ver o ponto 3 acima: com o seed idempotente, mudar o dia já não pára o arranque.
+5. **Artefacto.** `build_dossier` é uma ferramenta nova: depois de publicar o artefacto, repetir o `declare_capabilities` (senão o botão "Dossiê" responde `not_granted`; ver `artifact/README.md`). Se a lista de ferramentas do conector "Health Hub" mudou (31 ferramentas), o Claude no iPhone precisa de a recarregar.
+6. **Variáveis novas** (todas opcionais no staging, sem marcas ligadas nem backups): `DOSSIER_LINK_KEY` (só se se quiser testar o dossiê), `OURA_ENABLED`, `BACKUP_*`, credenciais das marcas.
+7. **Linhas antigas de `midday_sync`** no `get_status` do staging continuam a aparecer (histórico): o job foi substituído por `sync_wearables`. Não há nada a limpar.
+
 ## 1. Criar o projeto
 
 1. Criar um projeto Railway na região **EU West (Amesterdão, `europe-west4-drams3a`)**. Nome sugerido: `health-hub`.
@@ -18,8 +58,8 @@ Criar dois serviços a partir deste repositório (ramo a decidir pelo João), am
 
 | Serviço | Ficheiro de configuração | O que faz |
 |---|---|---|
-| `api` | `/railway/api.json` | HTTP: `POST /mcp`, `/health`. Corre as migrações antes de cada deploy. |
-| `jobs` | `/railway/jobs.json` | Cron `*/15 * * * *` (UTC). Decide pela hora de Lisboa o que corre. |
+| `api` | `/railway/api.json` | HTTP: `POST /mcp`, `/health`. No staging real as migrações correm no arranque (cadeia do `RAILPACK_START_CMD`); o `preDeployCommand` do ficheiro só vale com SSH. |
+| `jobs` | `/railway/jobs.json` | Cron `*/15 * * * *` (UTC). Decide pela hora de Lisboa o que corre. **Build por Dockerfile** (`railway/jobs.Dockerfile`, com o `pg_dump` 18): o `RAILPACK_*` já não vale para este serviço. |
 
 Em cada serviço: Settings, "Config as code", indicar o caminho do ficheiro (o Railway não o procura sozinho fora da raiz).
 
@@ -38,7 +78,7 @@ Definidas por serviço, na interface do Railway. Usar referências (`${{Postgres
 
 | Variável | `api` | `jobs` | Notas |
 |---|---|---|---|
-| `NODE_ENV` | `staging` | `staging` | **Tem de ser definida explicitamente nos dois serviços.** O valor por omissão é `development`, que desliga a verificação de `Host` e aceita `localhost`. |
+| `NODE_ENV` | `staging` | `staging` | **Tem de ser definida explicitamente nos dois serviços, antes do deploy** (também antes do deploy do Dockerfile do `jobs`, que já não a fixa). O valor por omissão é `development`, que desliga a verificação de `Host` e aceita `localhost`. |
 | `LOG_LEVEL` | opcional | opcional | `info` por omissão. |
 | `DATABASE_URL` | sim | sim | Ligação como **`hh_app`** (sem permissões de dono), pela rede privada. |
 | `MIGRATION_DATABASE_URL` | sim | não | Ligação do dono do esquema. Só a `api` (migrações no `preDeployCommand`). |
@@ -46,6 +86,7 @@ Definidas por serviço, na interface do Railway. Usar referências (`${{Postgres
 | `MCP_API_KEY_SHA256` | sim | não | Hash da chave do conector (passo 5). Um segundo hash, separado por vírgula, serve para a rotação. |
 | `SHORTCUTS_TOKEN_SHA256` | sim | não | Hash do token dos Atalhos do iPhone (passo 5). Um segundo hash, separado por vírgula, serve para a rotação. Sem ele a `api` recusa arrancar em `staging`. |
 | `PUBLIC_HOSTNAMES` | sim | não | **O domínio Railway da `api`** (só o nome, sem `https://`), p. ex. o que aparece em Settings, Networking. Sem isto o servidor recusa arrancar em `staging`. |
+| `DOSSIER_LINK_KEY` | opcional | não | Chave HMAC (mínimo 32 caracteres, aleatória) das ligações assinadas do dossiê para o médico, válidas 15 minutos. Só na `api`. Sem ela, `build_dossier` responde com erro claro e `GET /v1/dossier/:token` dá 404. A ligação usa `https://<PUBLIC_HOSTNAMES>`. Para a trocar basta redefinir a variável (as ligações em curso deixam de valer). |
 | `ORIGINAL_STORE` | sim | **sim** | `s3` no staging enquanto não houver Drive; `drive` em produção. Sem isto (ou com `memory`) a `api` e o `jobs` recusam arrancar em `staging`. O `jobs` precisa do armazenamento para ler os documentos. |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | com `s3` | **com `s3`** | Referências às variáveis do bucket do Railway (ver abaixo), nos dois serviços. |
 | `GOOGLE_SERVICE_ACCOUNT_JSON`, `DRIVE_SHARED_DRIVE_ID` | com `drive` | **com `drive`** | JSON da conta de serviço (em claro ou em base64) e id do Drive partilhado (ver abaixo), nos dois serviços. |
@@ -62,6 +103,18 @@ Definidas por serviço, na interface do Railway. Usar referências (`${{Postgres
 | `EMBEDDINGS_MAX_DISTANCE` | opcional | não usa | Distância de cosseno máxima de um documento que só o ramo vetorial trouxe. Sem valor, usa a calibrada para o modelo (0,23 no `local`, ADR 0005) ou nenhuma. |
 | `VOYAGE_API_KEY` | com `voyage` | com `voyage` | Chave da API da Voyage AI. |
 | `PORT` | o Railway define | n/a | Não definir à mão. |
+| `WHOOP_CLIENT_ID`, `WHOOP_CLIENT_SECRET`, `WHOOP_REDIRECT_URI` | só em produção | só em produção | Credenciais da app da Whoop e o redirect URI registado nela (igual, sem servir página). `oauth:connect whoop` usa-os. Não se definem no staging (sem marcas ligadas). Definem-se id e segredo em conjunto. |
+| `OURA_CLIENT_ID`, `OURA_CLIENT_SECRET`, `OURA_REDIRECT_URI` | só em produção | só em produção | O mesmo para a Oura. |
+| `WHOOP_AUTH_URL`, `WHOOP_TOKEN_URL`, `WHOOP_API_URL`, `OURA_AUTH_URL`, `OURA_TOKEN_URL`, `OURA_API_URL` | opcional | opcional | URLs das marcas (omissão: os oficiais). Só se mudam nos testes, para servidores falsos; em `staging` e `production` têm de ser `https`. |
+| `OURA_ENABLED` | opcional | opcional | `true` por omissão. `false` desliga a Oura sem deploy (interruptor de emergência, ADR 0004). |
+| `BACKUP_DATABASE_URL`, `BACKUP_ENCRYPTION_KEY`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | não | opcional (todas ou nenhuma) | Backup diário cifrado das 03:30 (bucket S3 próprio, `pg_dump` 18 na imagem). Obrigatórias só em production. Ver `docs/producao.md`. |
+| `TOKEN_ENCRYPTION_KEY` | com marcas | com marcas | 32 bytes em base64 (`openssl rand -base64 32`), a chave AES-256-GCM dos tokens OAuth. Obrigatória só quando há credenciais de alguma marca; sem marcas o servidor arranca sem ela. Rotação: ver abaixo. |
+
+### Ligações à Whoop e à Oura: ligar e rodar a chave
+
+`pnpm --filter @health-hub/server oauth:connect <whoop|oura>` (em produção: `oauth:connect:built`) imprime o endereço de autorização da marca e pede que se cole o endereço completo para onde o navegador vai no fim; troca o código por tokens e guarda-os encriptados em `sistema.connection`. Correr o mesmo comando outra vez religa uma marca que ficou em `needs_relogin` (o `get_status` mostra-o e o Claude avisa). Rotação da `TOKEN_ENCRYPTION_KEY`: gerar uma chave nova, trocá-la nos dois serviços e correr `oauth:connect` para cada marca ligada, porque os tokens guardados com a chave antiga já não se conseguem ler (a ligação passa a `needs_relogin` na primeira utilização) e voltam a ser gravados com a nova. Não há tokens a migrar: com um só utilizador e duas marcas, religar custa um login por marca. Nunca registar nem partilhar a chave.
+
+Sincronização da Whoop e da Oura (D1): o job `sync_wearables` corre nas janelas das 05:00, das 06:30 às 11:00 (de 15 em 15 minutos, cada marca pára quando o seu score de hoje chega: Recovery da Whoop, Readiness da Oura) e das 13:00 (hora de Lisboa), sempre sobre os últimos 3 dias. Marca sem credenciais ou ligação em `needs_relogin` ficam `skipped` (uma linha por dia); a Oura com `OURA_ENABLED=false` nem é chamada (e `get_status` diz "Oura desligada"). `WHOOP_API_URL` e `OURA_API_URL` (omissão: as APIs oficiais) só se mudam nos testes. O histórico no setup puxa-se com `pnpm --filter @health-hub/server sync:backfill --brand <whoop|oura> --from AAAA-MM-DD` (em produção: `sync:backfill:built`), em blocos de 30 dias; é seguro repetir.
 
 ### Originais: bucket do Railway (driver `s3`)
 
@@ -75,6 +128,7 @@ Definidas por serviço, na interface do Railway. Usar referências (`${{Postgres
 2. No Drive (Workspace), criar um **Drive partilhado** de teste e adicionar o e-mail da conta de serviço como **Gestor de conteúdo**. O id do Drive partilhado (o último segmento do URL) vai para `DRIVE_SHARED_DRIVE_ID`.
 3. Definir `ORIGINAL_STORE=drive`. O servidor cria `Originais/AAAA/` sozinho. Os ficheiros têm como nome o SHA-256 (o nome original não vai para o Drive).
 4. Em produção, com delegação ao nível do domínio (DWD) autorizada no Admin Console para o âmbito `https://www.googleapis.com/auth/drive`, definir também `DRIVE_IMPERSONATE`.
+5. **Pasta `Entrada`.** Com `ORIGINAL_STORE=drive` o job `drive_inbox` (todas as janelas de 15 minutos, antes do `read_documents`) cria a pasta `Entrada` na raiz do Drive partilhado, se não existir. O que se puser lá (pela app Drive ou num computador) é ingerido como um upload (SHA-256, duplicados, gravação em `Originais/AAAA/`) e sai da `Entrada` (vai para o lixo do Drive). Duplicados saem sem criar outro documento. Um ficheiro que falha fica na `Entrada` e tenta-se 3 vezes. A conta de serviço tem de poder **mandar para o lixo** (papel Gestor de conteúdo; o de Colaborador não chega), e também repõe um original que alguém mande para o lixo. Só deixa linha em `job_run` quando faz algo (`ok`) ou quando um ficheiro falha (`error` / `inbox_file_failed`). Com `s3` ou `memory` o job não se aplica: não corre nem regista.
 
 ## 4. Papel `hh_app` e migrações
 
@@ -96,7 +150,7 @@ Com `NODE_ENV=staging` e `DATABASE_URL` do `hh_app`:
 
 `pnpm --filter @health-hub/server seed:staging:built` (dentro do contentor da `api`, ver a nota do passo 4)
 
-O comando recusa correr em `production`, é idempotente (repetir não faz nada), recusa misturar com outro conjunto e recusa uma base com dados que não vêm do gerador. Se a carga for interrompida a meio, a mensagem seguinte diz "carga anterior incompleta": **recriar a base de staging** (o arquivo só acrescenta, não se limpa). Duas cargas em simultâneo são recusadas por um trancador na base.
+O comando recusa correr em `production`, é idempotente (com o mesmo seed e versão do gerador repetir não faz nada, seja qual for a `--anchor`), recusa misturar com outro seed ou outra versão do gerador e recusa uma base com dados que não vêm do gerador. Se a carga for interrompida a meio, a mensagem seguinte diz "carga anterior incompleta": **recriar a base de staging** (o arquivo só acrescenta, não se limpa). Duas cargas em simultâneo são recusadas por um trancador na base.
 
 ## 7. Verificação (issue #3)
 
@@ -105,7 +159,7 @@ As consultas SQL abaixo (e as do guia do iPhone, passo 7) correm no separador **
 1. **Extensões.** Como dono, `SELECT name, default_version FROM pg_available_extensions WHERE name IN ('vector', 'unaccent');` devolve as duas linhas.
 2. **`arquivo` só acrescenta.** Ligado como `hh_app`: `UPDATE arquivo.note SET text = text;` e `DELETE FROM arquivo.note;` falham com "permission denied".
 3. **`api` sempre ligada.** Sem tráfego durante 30 minutos, `GET https://<PUBLIC_HOSTNAMES>/health` responde de imediato (não há arranque a frio) e o serviço não aparece como "Sleeping".
-4. **`jobs`.** Há linhas em `sistema.job_run` (ver `SELECT job, day, status, error_code FROM sistema.job_run ORDER BY created_at DESC LIMIT 10;`), nas horas certas de Lisboa. `close_day` (05:00), `daily_insight` (06:30 a 11:00) e `read_documents` (todas as janelas, só deixa linha quando há documentos) e `index_archive` (todas as janelas, depois do `read_documents`; só com `RAG_ENABLED=true`, só deixa linha quando indexou algo, ou `error` / `index_text_failed` se algum texto falhou; sem embedder utilizável, ou com o embedder a falhar na sonda do início da execução (modelo que não descarrega, chave errada, rede), fica `skipped` / `not_configured`, uma linha por dia, e não se grava nenhuma falha por texto: volta a tentar na janela seguinte; o código do erro fica só no log, `job.finished`) correm a sério; `backup` (03:45) e `midday_sync` (13:00) ainda só se registam como `skipped` / `not_implemented`. Sem `ANTHROPIC_API_KEY`, `daily_insight` e `read_documents` ficam `skipped` / `not_configured` (uma linha por dia). Com a chave mas sem armazenamento, `read_documents` regista `error` / `store_not_configured`; em `staging` e `production` o `jobs` nem arranca sem a configuração do armazenamento.
+4. **`jobs`.** Há linhas em `sistema.job_run` (ver `SELECT job, day, status, error_code FROM sistema.job_run ORDER BY created_at DESC LIMIT 10;`), nas horas certas de Lisboa. `close_day` (05:00), `daily_insight` (06:30 a 11:00) e `read_documents` (todas as janelas, só deixa linha quando há documentos) e `index_archive` (todas as janelas, depois do `read_documents`; só com `RAG_ENABLED=true`, só deixa linha quando indexou algo, ou `error` / `index_text_failed` se algum texto falhou; sem embedder utilizável, ou com o embedder a falhar na sonda do início da execução (modelo que não descarrega, chave errada, rede), fica `skipped` / `not_configured`, uma linha por dia, e não se grava nenhuma falha por texto: volta a tentar na janela seguinte; o código do erro fica só no log, `job.finished`) correm a sério; `backup` (03:30) corre a sério quando há `BACKUP_*` (ver `docs/producao.md`), senão fica `skipped` / `not_configured` (uma linha por dia; no staging não é obrigatório); `sync_wearables` (05:00, 06:30 a 11:00 e 13:00) sincroniza a Whoop e a Oura e fica `skipped` / `not_configured` (uma linha por dia) sem credenciais de marcas, ou `skipped` / `needs_relogin` / `not_connected` por ligação; um erro leva a marca no código (`oura:forbidden`); `drive_inbox` (todas as janelas, só com `ORIGINAL_STORE=drive`) só deixa linha quando ingere algo ou um ficheiro falha; `backup` (03:30) fica `skipped` / `not_configured` sem `BACKUP_*`; o antigo `midday_sync` já não existe. Sem `ANTHROPIC_API_KEY`, `daily_insight` e `read_documents` ficam `skipped` / `not_configured` (uma linha por dia). Com a chave mas sem armazenamento, `read_documents` regista `error` / `store_not_configured`; em `staging` e `production` o `jobs` nem arranca sem a configuração do armazenamento.
    - **Textos que falham a indexação.** Um texto só conta como falhado quando o embedder funciona e esse texto falha (as falhas ficam em `derivados.archive_chunk_failure`, só com o código). Ao fim de 3 tentativas deixa de ser tentado, mas a falha expira ao fim de 7 dias e o texto volta a ser tentado. Para voltar a tentar já, como dono da base (o `hh_app` não tem DELETE nesta tabela): `DELETE FROM derivados.archive_chunk_failure;` (todos) ou `DELETE FROM derivados.archive_chunk_failure WHERE error_code = '<código>';`. Para ver o que há: `SELECT error_code, attempts, last_at FROM derivados.archive_chunk_failure ORDER BY last_at DESC;`.
 5. Seguir `docs/validacao-iphone.md`.
 
@@ -114,7 +168,7 @@ As consultas SQL abaixo (e as do guia do iPhone, passo 7) correm no separador **
 - Os nomes dos campos de `railway/*.json` foram conferidos com o esquema oficial (`https://railway.com/railway.schema.json`, lido a 14/12/2026). O `builder: "RAILPACK"` está marcado como **experimental** nesse esquema; se falhar, trocar por `NIXPACKS`.
 - O Railpack pode ou não incluir devDependencies na imagem final; por isso a produção usa só `node dist/...`.
 - Um serviço com `cronSchedule` corre o `startCommand` e tem de terminar: o `jobs` fecha o pool e sai (código 0, ou 1 em erro; timeout global de 14 minutos; só se reclamam documentos novos se restarem pelo menos 9 minutos, porque uma leitura pode demorar até 8).
-- O Railway só aplica o ficheiro de configuração ao serviço se o caminho estiver indicado nas definições.
+- O Railway só aplica o ficheiro de configuração ao serviço se o caminho estiver indicado nas definições. **Confirmado a 16/12/2026**: ver "O que o primeiro deploy ensinou".
 
 ## Testes locais: Postgres dentro do WSL2
 

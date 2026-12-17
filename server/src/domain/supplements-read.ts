@@ -110,10 +110,16 @@ export interface SupplementChangeItem {
   summary_pt: string;
 }
 
+/**
+ * `opcoes.maxRows` (só o dossiê, nunca as ferramentas MCP): limite próprio de linhas e sem o
+ * orçamento de tamanho da resposta (QR7); `truncated` diz se ainda assim houve corte.
+ */
 export async function getSupplementChanges(
   db: Queryable,
   input: z.output<typeof getSupplementChangesInput>,
+  opcoes?: { maxRows: number },
 ): Promise<{ count: number; changes: SupplementChangeItem[]; truncated: boolean }> {
+  const limite = opcoes?.maxRows ?? MAX_CHANGES;
   const [mudancas, blocos] = await Promise.all([
     db.query<
       Omit<SupplementChangeItem, "summary_pt" | "recorded_at" | "supplement"> & {
@@ -128,7 +134,7 @@ export async function getSupplementChanges(
           and ($2::date is null or c.effective_date <= $2)
           and ($3::uuid is null or c.supplement_id = $3)
         order by c.effective_date desc, s.name desc, c.recorded_at desc, c.id desc
-        limit ${MAX_CHANGES + 1}`,
+        limit ${limite + 1}`,
       [input.from ?? null, input.to ?? null, input.supplement_id ?? null],
     ),
     db.query<{ key: string; label_pt: string }>(
@@ -137,7 +143,7 @@ export async function getSupplementChanges(
   ]);
   const etiquetas = new Map(blocos.rows.map((b) => [b.key, b.label_pt]));
   // A consulta vem da mais recente para a mais antiga: ao cortar perdem-se as mais antigas.
-  const todas = mudancas.rows.slice(0, MAX_CHANGES).map(({ name, recorded_at, ...c }) => ({
+  const todas = mudancas.rows.slice(0, limite).map(({ name, recorded_at, ...c }) => ({
     ...c,
     supplement: name,
     recorded_at: recorded_at.toISOString(),
@@ -153,12 +159,14 @@ export async function getSupplementChanges(
     ),
   }));
   // QR7: além do limite de linhas, corta pelo tamanho serializado (notas e valores longos).
-  const { kept, cut } = fitToBudget(todas, (cs) => ({
-    count: cs.length,
-    changes: cs,
-    truncated: true,
-  }));
+  const { kept, cut } = opcoes
+    ? { kept: todas, cut: false }
+    : fitToBudget(todas, (cs) => ({
+        count: cs.length,
+        changes: cs,
+        truncated: true,
+      }));
   const changes = kept.reverse();
-  const truncated = cut || mudancas.rows.length > MAX_CHANGES;
+  const truncated = cut || mudancas.rows.length > limite;
   return { count: changes.length, changes, truncated };
 }

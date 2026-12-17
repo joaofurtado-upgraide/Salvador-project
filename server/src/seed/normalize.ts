@@ -4,6 +4,8 @@
 
 import { METRICS_CATALOG } from "../domain/metrics-catalog.js";
 import { applySourceRule } from "../domain/source-rule.js";
+import { ouraDailyValues } from "../domain/oura-values.js";
+import { whoopDailyValues } from "../domain/whoop-values.js";
 import type { OuraDay } from "./oura.js";
 import type { WhoopDay } from "./whoop.js";
 
@@ -45,59 +47,9 @@ const ENDPOINTS: Record<string, [string | null, string | null]> = {
   oura_activity_score: [null, "daily_activity"],
 };
 
-const r1 = (v: number) => Math.round(v * 10) / 10;
-const min = (ms: number) => ms / 60_000;
+const valoresWhoop = (d: WhoopDay): Valores => whoopDailyValues(d);
 
-function valoresWhoop(d: WhoopDay): Valores {
-  const s = d.sleep.score.stage_summary;
-  const rec = d.recovery.score;
-  return {
-    hrv: rec.hrv_rmssd_milli,
-    fc_repouso: rec.resting_heart_rate,
-    sono_duracao: r1(
-      min(
-        s.total_light_sleep_time_milli +
-          s.total_slow_wave_sleep_time_milli +
-          s.total_rem_sleep_time_milli,
-      ),
-    ),
-    sono_tempo_na_cama: r1(min(s.total_in_bed_time_milli)),
-    sono_profundo: r1(min(s.total_slow_wave_sleep_time_milli)),
-    sono_rem: r1(min(s.total_rem_sleep_time_milli)),
-    sono_leve: r1(min(s.total_light_sleep_time_milli)),
-    sono_eficiencia: d.sleep.score.sleep_efficiency_percentage,
-    freq_respiratoria: d.sleep.score.respiratory_rate,
-    spo2: rec.spo2_percentage,
-    temperatura_pele_whoop: rec.skin_temp_celsius,
-    passos: d.cycle.score.step_count,
-    energia_total: Math.round(d.cycle.score.kilojoule / 4.184),
-    whoop_recovery: rec.recovery_score,
-    whoop_strain: d.cycle.score.strain,
-    whoop_sleep_performance: d.sleep.score.sleep_performance_percentage,
-  };
-}
-
-function valoresOura(d: OuraDay): Valores {
-  const s = d.sleep;
-  return {
-    hrv: s.average_hrv,
-    fc_repouso: s.lowest_heart_rate,
-    sono_duracao: r1(s.total_sleep_duration / 60),
-    sono_tempo_na_cama: r1(s.time_in_bed / 60),
-    sono_profundo: r1(s.deep_sleep_duration / 60),
-    sono_rem: r1(s.rem_sleep_duration / 60),
-    sono_leve: r1(s.light_sleep_duration / 60),
-    sono_eficiencia: s.efficiency,
-    freq_respiratoria: s.average_breath,
-    spo2: d.daily_spo2.spo2_percentage.average,
-    temperatura_desvio: d.daily_readiness.temperature_deviation,
-    passos: d.daily_activity.steps,
-    energia_total: d.daily_activity.total_calories,
-    oura_readiness: d.daily_readiness.score,
-    oura_sleep_score: d.daily_sleep.score,
-    oura_activity_score: d.daily_activity.score,
-  };
-}
+const valoresOura = (d: OuraDay): Valores => ouraDailyValues(d);
 
 function mediana(xs: number[]): number {
   const s = [...xs].sort((a, b) => a - b);

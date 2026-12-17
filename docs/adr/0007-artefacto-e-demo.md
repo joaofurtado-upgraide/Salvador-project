@@ -104,6 +104,8 @@ Artefacto para ler e mostrar; o botão "+" e o dossiê abrem uma página nossa p
 >
 > **Aceite (decisão do João, 2026-12-15):** as propostas 1 a 7.
 
+> **Atualização 2026-12-16 (implementação do E6, a validar pelo João):** o PDF do dossiê gera-se só no servidor (pdfmake 0.3.16, Roboto embutida, `server/src/domain/dossier/`). O artefacto não partilha o template: o botão "Dossiê" do ecrã Análises chama `build_dossier` e abre a ligação assinada (HMAC, 15 minutos, `DOSSIER_LINK_KEY`) com `<a href>`, porque a CSP impede a página de buscar os bytes para `downloads.save` e o artefacto não tem build para empacotar o template. O PDF guarda-se como derivado em `derivados.dossier` (bytea, até 8 MiB, limpo ao fim de um dia), não no `OriginalStore`, que é só para os originais do utilizador. `GET /v1/dossier/:token` não usa o token dos Atalhos: a ligação assinada é a autorização. **Limitação (QR11):** os nomes dos marcadores nas línguas que não o português saem em português (o código LOINC vai ao lado); aceitável no MVP.
+
 **Opção A**, com o código preparado para as saídas da opção D e para uma futura PWA (opção C), que só se constroem se os testes no iPhone falharem.
 
 1. **Um artefacto, duas fontes de dados.** Toda a UI lê de uma interface `FonteDeDados` com duas implementações: `FonteDemo` (dataset embutido) e `FonteMcp` (`watchTool`/`callTool`). O contrato são os esquemas de saída das ferramentas MCP (ADR 0002). Trocar mais tarde para uma `FonteRest` numa PWA não toca nos ecrãs. O ecrã Hoje trata o estado `pending` da frase do dia: enquanto os dados da noite não chegam, mostra a frase da véspera com a data (ADR 0003 e 0004).

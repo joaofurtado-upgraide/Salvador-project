@@ -12,7 +12,9 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "build": "pnpm -r build"
+    "build": "pnpm -r build",
+    "ops:backup": "pnpm --filter @health-hub/server ops:backup",
+    "ops:restore": "pnpm --filter @health-hub/server ops:restore"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -1,0 +1,222 @@
+import { randomBytes } from "node:crypto";
+import type pg from "pg";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { loadConfig, type Config } from "../../src/config.js";
+import type { Db } from "../../src/db/db.js";
+import { saveConnection } from "../../src/domain/connections.js";
+import { OperatorError } from "../../src/domain/errors.js";
+import { getAccessToken } from "../../src/oauth/connections.js";
+import { decryptSecret } from "../../src/oauth/crypto.js";
+import { createMigratedDatabase, type TestDatabase } from "../helpers/db.js";
+import { openAppDb, ctx } from "../helpers/domain.js";
+import { startFakeBrand, type FakeBrandServer } from "../helpers/fake-brand.js";
+
+let tdb: TestDatabase;
+let db: Db;
+let pool: pg.Pool;
+let fake: FakeBrandServer;
+const chave = randomBytes(32);
+const AGORA = new Date("2026-12-16T10:00:00.000Z");
+const relogio = () => AGORA;
+
+function configurar(extra: Record<string, string> = {}): Config {
+  return loadConfig({
+    NODE_ENV: "test",
+    TOKEN_ENCRYPTION_KEY: chave.toString("base64"),
+    WHOOP_CLIENT_ID: "id-whoop",
+    WHOOP_CLIENT_SECRET: "segredo-whoop",
+    WHOOP_TOKEN_URL: fake.tokenUrl,
+    OURA_CLIENT_ID: "id-oura",
+    OURA_CLIENT_SECRET: "segredo-oura",
+    OURA_TOKEN_URL: fake.tokenUrl,
+    ...extra,
+  });
+}
+
+async function ligar(expiraEmMs: number, brand: "whoop" | "oura" = "whoop") {
+  await saveConnection(
+    db,
+    { ...ctx, channel: "operator" },
+    chave,
+    brand,
+    {
+      accessToken: "acesso-inicial",
+      refreshToken: "refresh-inicial",
+      expiresAt: new Date(AGORA.getTime() + expiraEmMs),
+      scopes: ["a", "b"],
+    },
+    [],
+  );
+}
+
+async function linha(brand = "whoop") {
+  const r = await db.query<{
+    status: string;
+    access_token_enc: Buffer;
+    refresh_token_enc: Buffer;
+    expires_at: Date;
+    scopes: string[];
+  }>("select * from sistema.connection where brand = $1", [brand]);
+  return r.rows[0]!;
+}
+
+beforeAll(async () => {
+  tdb = await createMigratedDatabase();
+  ({ db, pool } = openAppDb(tdb.appUrl));
+});
+afterAll(async () => {
+  await pool.end();
+  await tdb.drop();
+});
+beforeEach(async () => {
+  fake = await startFakeBrand();
+});
+afterEach(async () => {
+  await fake.close();
+  await db.query("update sistema.connection set status = 'disconnected'");
+});
+
+describe("saveConnection", () => {
+  it("grava os tokens encriptados e religar substitui-os", async () => {
+    await ligar(3600_000);
+    const l = await linha();
+    expect(l.status).toBe("connected");
+    expect(l.access_token_enc.toString("latin1")).not.toContain("acesso-inicial");
+    expect(decryptSecret(chave, l.refresh_token_enc)).toBe("refresh-inicial");
+    await db.query("update sistema.connection set status = 'needs_relogin' where brand = 'whoop'");
+    await ligar(7200_000);
+    expect((await linha()).status).toBe("connected");
+    const auditoria = await db.query(
+      "select fields from sistema.audit_log where action = 'connect_brand' and channel = 'operator'",
+    );
+    expect(auditoria.rows.length).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(auditoria.rows)).not.toContain("refresh-inicial");
+  });
+
+  it("o hh_app não consegue apagar ligações", async () => {
+    await ligar(3600_000);
+    await expect(db.query("delete from sistema.connection")).rejects.toMatchObject({
+      code: "42501",
+    });
+  });
+});
+
+describe("getAccessToken", () => {
+  it("devolve o token atual sem refresh quando faltam mais de 5 minutos", async () => {
+    await ligar(10 * 60_000);
+    const t = await getAccessToken("whoop", { db, config: configurar(), now: relogio });
+    expect(t).toBe("acesso-inicial");
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  it("faz refresh quando faltam menos de 5 minutos e grava o refresh novo", async () => {
+    await ligar(4 * 60_000);
+    const t = await getAccessToken("whoop", { db, config: configurar(), now: relogio });
+    expect(t).toBe("acesso-1");
+    expect(fake.requests).toHaveLength(1);
+    const p = fake.requests[0]!.params;
+    expect(p.get("grant_type")).toBe("refresh_token");
+    expect(p.get("refresh_token")).toBe("refresh-inicial");
+    expect(p.get("client_id")).toBe("id-whoop");
+    const l = await linha();
+    expect(decryptSecret(chave, l.refresh_token_enc)).toBe("refresh-1");
+    expect(decryptSecret(chave, l.access_token_enc)).toBe("acesso-1");
+    expect(l.expires_at.getTime()).toBe(AGORA.getTime() + 3600_000);
+    // Segunda chamada: já está válido, sem novo pedido.
+    expect(await getAccessToken("whoop", { db, config: configurar(), now: relogio })).toBe(
+      "acesso-1",
+    );
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  it("nunca faz dois refresh em paralelo para a mesma ligação", async () => {
+    await ligar(60_000);
+    fake.respond((_r, n) => ({
+      status: 200,
+      body: { access_token: `acesso-${n}`, refresh_token: `refresh-${n}`, expires_in: 3600 },
+    }));
+    const cfg = configurar();
+    const todos = await Promise.all(
+      Array.from({ length: 6 }, () => getAccessToken("whoop", { db, config: cfg, now: relogio })),
+    );
+    expect(fake.requests).toHaveLength(1);
+    expect(new Set(todos)).toEqual(new Set(["acesso-1"]));
+  });
+
+  it("invalid_grant passa a ligação a needs_relogin e deixa isso gravado", async () => {
+    await ligar(60_000);
+    fake.respond(() => ({ status: 400, body: { error: "invalid_grant" } }));
+    await expect(
+      getAccessToken("whoop", { db, config: configurar(), now: relogio }),
+    ).rejects.toMatchObject({ code: "INVALID_STATE" });
+    expect((await linha()).status).toBe("needs_relogin");
+    // Já não tenta mais refresh enquanto não for religada.
+    await expect(
+      getAccessToken("whoop", { db, config: configurar(), now: relogio }),
+    ).rejects.toMatchObject({ code: "INVALID_STATE" });
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  it("um erro transitório não perde o refresh token nem muda o estado", async () => {
+    await ligar(60_000);
+    fake.respond(() => ({ status: 503, body: {} }));
+    await expect(
+      getAccessToken("whoop", { db, config: configurar(), now: relogio }),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    const l = await linha();
+    expect(l.status).toBe("connected");
+    expect(decryptSecret(chave, l.refresh_token_enc)).toBe("refresh-inicial");
+  });
+
+  it("com a chave errada a ligação passa a needs_relogin", async () => {
+    await ligar(3600_000);
+    const outra = configurar({ TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
+    await expect(
+      getAccessToken("whoop", { db, config: outra, now: relogio }),
+    ).rejects.toMatchObject({ code: "INVALID_STATE" });
+    expect((await linha()).status).toBe("needs_relogin");
+  });
+
+  it("sem ligação ou em needs_relogin não grava auditoria 'rejected' a cada chamada", async () => {
+    const antes = await db.query<{ n: number }>(
+      "select count(*)::int as n from sistema.audit_log where result = 'rejected'",
+    );
+    for (let i = 0; i < 3; i++) {
+      await expect(
+        getAccessToken("oura", { db, config: configurar(), now: relogio }),
+      ).rejects.toMatchObject({ code: "INVALID_STATE" });
+    }
+    await ligar(60_000);
+    await db.query("update sistema.connection set status = 'needs_relogin' where brand = 'whoop'");
+    for (let i = 0; i < 3; i++) {
+      await expect(
+        getAccessToken("whoop", { db, config: configurar(), now: relogio }),
+      ).rejects.toMatchObject({ code: "INVALID_STATE" });
+    }
+    const depois = await db.query<{ n: number }>(
+      "select count(*)::int as n from sistema.audit_log where result = 'rejected'",
+    );
+    expect(depois.rows[0]!.n).toBe(antes.rows[0]!.n);
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  it("sem credenciais da marca lança OperatorError (o chamador verifica brandConfigured antes)", async () => {
+    const semCredenciais = loadConfig({ NODE_ENV: "test" });
+    await expect(
+      getAccessToken("whoop", { db, config: semCredenciais, now: relogio }),
+    ).rejects.toBeInstanceOf(OperatorError);
+  });
+
+  it("sem ligação (ou desligada) pede para ligar; com a Oura desligada recusa", async () => {
+    await expect(
+      getAccessToken("oura", { db, config: configurar(), now: relogio }),
+    ).rejects.toMatchObject({ code: "INVALID_STATE" });
+    await ligar(3600_000, "oura");
+    expect(await getAccessToken("oura", { db, config: configurar(), now: relogio })).toBe(
+      "acesso-inicial",
+    );
+    await expect(
+      getAccessToken("oura", { db, config: configurar({ OURA_ENABLED: "false" }), now: relogio }),
+    ).rejects.toMatchObject({ code: "INVALID_STATE" });
+  });
+});

@@ -368,11 +368,16 @@ export interface MeasurementsResult {
   truncated: boolean;
 }
 
-/** Medições não substituídas do período (dias de Europe/Lisbon), por ordem cronológica. */
+/**
+ * Medições não substituídas do período (dias de Europe/Lisbon), por ordem cronológica.
+ * `opcoes.maxRows` (só o dossiê, nunca as ferramentas MCP): limite próprio de linhas e sem o
+ * orçamento de tamanho da resposta (QR7); `truncated` diz se ainda assim houve corte.
+ */
 export async function getMeasurements(
   db: Queryable,
   input: z.output<typeof getMeasurementsInput>,
   now: Date,
+  opcoes?: { maxRows: number },
 ): Promise<MeasurementsResult> {
   const to = input.to ?? lisbonDay(now);
   const from = input.from ?? addDays(to, -(DIAS_OMISSAO - 1));
@@ -381,6 +386,7 @@ export async function getMeasurements(
   }
   const filtro = (a: string) => `${a}type = $1 and ${a}superseded_by is null
                   and (${a}measured_at at time zone 'Europe/Lisbon')::date between $2 and $3`;
+  const limite = opcoes?.maxRows ?? MAX_MEASUREMENT_ROWS;
   const params = [input.type, from, to];
   const [linhas, medias, total] = await Promise.all([
     db.query<{
@@ -392,7 +398,7 @@ export async function getMeasurements(
     }>(
       `select id, measured_at, values, origin, note from (
          select * from factos.measurement where ${filtro("")}
-          order by measured_at desc limit ${MAX_MEASUREMENT_ROWS}) ultimas
+          order by measured_at desc limit ${limite}) ultimas
         order by measured_at`,
       params,
     ),
@@ -421,15 +427,17 @@ export async function getMeasurements(
     .reverse(); // da mais recente para a mais antiga: ao cortar perdem-se as mais antigas
   const periodAvg = Object.fromEntries(medias.rows.map((m) => [m.campo, m.media]));
   // QR7: além do limite de linhas, corta pelo tamanho serializado (notas até 500 caracteres).
-  const { kept, cut } = fitToBudget(todas, (ms) => ({
-    type: input.type,
-    from,
-    to,
-    count,
-    measurements: ms,
-    period_avg: periodAvg,
-    truncated: true,
-  }));
+  const { kept, cut } = opcoes
+    ? { kept: todas, cut: false }
+    : fitToBudget(todas, (ms) => ({
+        type: input.type,
+        from,
+        to,
+        count,
+        measurements: ms,
+        period_avg: periodAvg,
+        truncated: true,
+      }));
   return {
     type: input.type,
     from,
@@ -437,6 +445,6 @@ export async function getMeasurements(
     count,
     measurements: kept.reverse(),
     period_avg: periodAvg,
-    truncated: cut || count > MAX_MEASUREMENT_ROWS,
+    truncated: cut || count > limite,
   };
 }

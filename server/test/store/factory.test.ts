@@ -1,9 +1,10 @@
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../../src/config.js";
-import { createOriginalStore, assertStoreConfig } from "../../src/store/index.js";
+import { createDriveInbox, createOriginalStore, assertStoreConfig } from "../../src/store/index.js";
 import { MemoryOriginalStore } from "../../src/store/memory.js";
 import { S3OriginalStore } from "../../src/store/s3.js";
+import { DriveInbox } from "../../src/store/drive-inbox.js";
 import { DriveOriginalStore, parseServiceAccount } from "../../src/store/drive.js";
 
 const s3 = {
@@ -93,5 +94,18 @@ describe("fábrica do OriginalStore e verificação de arranque", () => {
     expect(
       parseServiceAccount(Buffer.from(drive.GOOGLE_SERVICE_ACCOUNT_JSON).toString("base64")),
     ).toMatchObject({ client_email: "sa@projeto.iam.gserviceaccount.com" });
+  });
+});
+
+describe("createDriveInbox", () => {
+  it("só existe com ORIGINAL_STORE=drive; nos outros drivers devolve null", () => {
+    expect(createDriveInbox(loadConfig({ NODE_ENV: "test", ORIGINAL_STORE: "memory" }))).toBeNull();
+    expect(
+      createDriveInbox(loadConfig({ NODE_ENV: "test", ...s3, ORIGINAL_STORE: "s3" })),
+    ).toBeNull();
+    expect(createDriveInbox(loadConfig({ NODE_ENV: "test" }))).toBeNull();
+    expect(
+      createDriveInbox(loadConfig({ NODE_ENV: "test", ...drive, ORIGINAL_STORE: "drive" })),
+    ).toBeInstanceOf(DriveInbox);
   });
 });

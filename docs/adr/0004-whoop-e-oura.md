@@ -163,7 +163,7 @@ Antes de ligar os dados reais da Oura é preciso resolver a questão dos termos 
 
 ### Registo e autenticação
 
-- Uma app por marca, registada com a conta que o Salvador indicar (ver perguntas). Redirect URIs no domínio definitivo do servidor (ADR 0003), para não terem de mudar: `/oauth/whoop/callback` e `/oauth/oura/callback`.
+- Uma app por marca, registada com a conta que o Salvador indicar (ver perguntas). Redirect URIs no domínio definitivo do servidor (ADR 0003), para não terem de mudar: `/oauth/whoop/callback` e `/oauth/oura/callback`. **Nota (implementação, 16/12/2026, Proposta):** o servidor não tem estas rotas. O `oauth:connect` é uma CLI que imprime o endereço de autorização e pede que se cole o endereço de retorno; o redirect URI registado na marca não precisa de servir nenhuma página.
 - Scopes pedidos, só os necessários. Whoop: `read:recovery read:cycles read:sleep read:workout read:body_measurement read:profile offline`. Oura: `daily spo2 heart_health workout personal`.
 - Os tokens ficam encriptados na base de dados. O refresh é feito por um único processo, dentro de uma transação que grava o novo refresh token antes de o usar, para nunca ficarmos com um token já invalidado. Se o refresh falhar de vez, o servidor marca a ligação como "a precisar de novo login" e o Claude avisa-o; religar é repetir o login do passo 2 do setup.
 - Todos os pedidos à Oura levam `User-Agent: HealthHub/1.0`.
@@ -176,7 +176,7 @@ Antes de ligar os dados reais da Oura é preciso resolver a questão dos termos 
   - 13:00: sincronização do meio do dia (apanha o que faltou e atualiza o Strain parcial).
 - Cada execução volta a pedir os últimos 7 dias. As duas marcas corrigem registos depois de os publicarem (por exemplo `score_state` da Whoop a passar de `PENDING_SCORE` a `SCORED`, ou um sono editado). Os registos são gravados por identificador da marca, com substituição, por isso repetir pedidos não duplica nada.
 - Arquivo: cada página de resposta é guardada tal como veio (marca, endpoint, intervalo pedido, data, corpo JSON). As métricas diárias são sempre recalculáveis a partir do arquivo, o que permite mudar regras de normalização sem voltar às APIs.
-- Um registo com `PENDING_SCORE` ou `UNSCORABLE` nunca vira zero: a métrica fica sem valor para essa marca nesse dia e a regra de fonte usa a outra.
+- Um registo com `PENDING_SCORE` ou `UNSCORABLE` nunca vira zero: a métrica fica sem valor para essa marca nesse dia e a regra de fonte usa a outra. **Nota (implementação, 16/12/2026, Proposta):** se um valor já gravado passar depois a `UNSCORABLE`, a execução seguinte não o apaga: o valor gravado fica (só se substitui por um valor novo e válido). "Sem valor" vale para dias que nunca tiveram valor dessa marca.
 - Histórico no setup: pedir tudo desde o início. Na Whoop pagina-se com `nextToken` sem `start`; três anos são cerca de 180 pedidos. Na Oura pede-se em janelas de 3 meses. Demora minutos. Como nenhuma das marcas documenta um limite, o servidor regista a data mais antiga recebida e compara-a com a data em que ele começou a usar cada dispositivo.
 
 ### Modelo comum: a que "dia" pertence cada dado
@@ -335,3 +335,12 @@ Post do Reddit e serviço Freddy (consultadas a 2026-12-15):
 Não verificado nesta research: a data exata do post; a base contratual com que o Freddy usa a API da Oura; a afirmação de que o "Health Connect" nas definições do Claude só existe nos EUA; a página de integrações da Oura foi lida truncada.
 
 Não verificado nesta pesquisa: o limite real de histórico de cada API (nenhuma o documenta; só se confirma com a conta dele), a duração do access token da Oura, se é possível criar conta WHOOP ou Oura de developer sem dispositivo, que scope da Oura cobre exatamente cada endpoint, e o suporte de Whoop e Oura no Spike e no ROOK (as páginas de preços não o dizem). A escala 0 a 21 do Strain, a unidade da HRV da Oura (ms) e o intervalo típico da temperatura da pele da Whoop não vêm na documentação das APIs; são o que as apps mostram.
+
+## Atualização 2026-12-16: parâmetros de data da Oura (a confirmar no primeiro uso real)
+
+A sincronização da Oura (iteração 4, D1) foi escrita contra um servidor falso com o formato v2 e **não foi verificada contra a API real** (regra 28). O que se assume, e que tem de ser confirmado no primeiro uso real (o setup, com a conta dele):
+
+- **Parâmetros de data por endpoint.** `sleep`, `daily_sleep`, `daily_readiness`, `daily_spo2`, `daily_activity`, `daily_stress` e `workout` usam `start_date` e `end_date` (AAAA-MM-DD). O `heartrate` (adiado) usa `start_datetime` e `end_datetime` (ISO 8601). Os testes de contrato (`server/test/sync/oura-client.test.ts`) fixam isto: nenhum endpoint de coleção leva `*_datetime` e o `heartrate` nunca leva `start_date`.
+- **Limite de `end_date`.** Não sabemos se é inclusivo ou exclusivo. O servidor falso assume inclusivo e os testes cobrem as duas hipóteses. O código não depende da resposta: pede sempre `end_date` igual ao dia seguinte ao último que interessa (hoje + 1), por isso o dia de hoje entra nos dois casos. Se a API real for exclusiva, não há nada a mudar; se aceitar mesmo o dia seguinte, também não.
+- **O que confirmar:** (1) pedir um intervalo de um só dia com `start_date` igual a `end_date` e ver se devolve esse dia; (2) pedir `end_date` do dia seguinte e ver se a API aceita (sem 400); (3) se o `sleep` filtra pelo campo `day`; (4) o cabeçalho `User-Agent` obrigatório (vai `health-hub`); (5) o formato dos treinos (`start_datetime`, `end_datetime`, `label`, `calories`) e do `daily_stress`, que o gerador não produz.
+- **Interruptor.** `OURA_ENABLED=false` desliga a Oura sem deploy: o job `sync_wearables` não a chama, `oauth:connect oura` e `sync:backfill --brand oura` recusam ("A Oura está desligada (OURA_ENABLED=false).") e o `get_status` diz "Oura desligada". Os dados já gravados ficam.

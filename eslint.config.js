@@ -34,10 +34,14 @@ export default tseslint.config(
     files: [
       "server/src/log.ts",
       "server/src/mcp/key-new.ts",
+      "server/src/oauth/connect.ts",
+      "server/src/sync/backfill.ts",
       "server/src/db/cli.ts",
       "server/src/seed/cli.ts",
       "server/src/seed/dataset-cli.ts",
       "server/src/eval/archive-eval-cli.ts",
+      "server/src/ops/backup.ts",
+      "server/src/ops/restore.ts",
     ],
     rules: {
       "no-restricted-syntax": "off",

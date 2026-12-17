@@ -202,13 +202,13 @@ Regras comuns:
 | `stop_supplement` | Parar suplemento | `id`, `stopped_on?`, `reason?` | sim | Demo |
 | `confirm_document` | Confirmar documento | `id` | sim | Demo |
 | `add_note` | Guardar nota no arquivo | `text`, `topic?`, `doctor_id?` | não | Demo |
-| `build_dossier` | Gerar dossiê | `specialty`, `from`, `to`, `language`, `sections?` | não | Demo |
+| `build_dossier` | Gerar dossiê | todas opcionais: `specialty?`, `from?` (omissão: 364 dias antes de `to`), `to?` (omissão: hoje), `language?` (pt, en, es, fr; omissão: a do médico, senão pt), `doctor_id?`, `sections?` (omissão: todas), `patient_name?` (só para a capa; não fica na auditoria nem noutra tabela) | não | Demo |
 | `reject_document` | Rejeitar leitura do documento | `id`, `reason?` | sim | V1 |
 | `set_metric_source` | Escolher fonte da métrica | `metric`, `source` | sim | V1 |
 | `set_block_time` | Mudar a hora de um bloco | `block`, `time` | sim | V1 |
 | `set_today_metrics` | Escolher métricas do ecrã Hoje | `metrics` (4) | sim | V1 |
 | `update_profile` | Atualizar perfil | campos a mudar, incluindo medicação e objetivos | sim | V1 |
-| `upsert_doctor` | Guardar médico | `id?`, `name`, `specialty`, `language` | sim | V1 |
+| `upsert_doctor` | Guardar médico | `id?`, `name`, `specialty?`, `language?` (pt, en, es, fr), `email?`, `clinic?`; deduplica por nome normalizado e especialidade | sim | V1 |
 | `log_intake` | Registar tomas | `answer` (tomou ou não tomou), `block?`, `supplement_ids?`, `date?` | sim; mesma regra do `POST /v1/intake` (ADR 0006) | V1 |
 | `upload_document` | Enviar documento | `filename`, `mime_type`, `content_base64` | sim, pelo hash | V1, por validar |
 
@@ -220,7 +220,7 @@ Notas:
 - A ligação de `get_document_link` e a de `build_dossier` valem poucos minutos e só para um ficheiro. Não são a chave do conector, que continua a nunca ir num URL.
 - `destructiveHint: true` em todas as escritas é uma escolha conservadora. Pela especificação, uma ferramenta que só acrescenta dados podia declarar `false` [14]. Declaramos `true` porque a regra do Claude é marcar assim tudo o que modifica dados [8], e porque no modo Auto uma ferramenta marcada como destrutiva continua a ser verificada mesmo que alguém a ponha em "Always allow" [6].
 - As escritas devolvem o que ficou gravado, para o Claude o repetir em voz.
-- `build_dossier` é o caminho da conversa: o servidor gera o PDF e devolve o identificador e uma ligação assinada. O artefacto usa `get_dossier_data` (leitura) e gera o PDF localmente, com o mesmo conteúdo e o mesmo template (ADR 0007).
+- `build_dossier` é o caminho da conversa: o servidor gera o PDF e devolve o identificador e uma ligação assinada. O artefacto também chama `build_dossier` (o botão "Dossiê" do ecrã Análises) e abre a ligação assinada; o PDF só se gera no servidor, sem template no artefacto (decisão de 16/12/2026, ADR 0007). `get_dossier_data` (leitura) fica para a conversa propor as secções antes de gerar.
 - Fica para depois: anular uma medição ditada por engano (`void_measurement`).
 
 ### Como se configura "leitura sempre permitida, escrita pede autorização"

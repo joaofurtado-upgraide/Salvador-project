@@ -280,6 +280,13 @@ describe("Análises", () => {
     expect(texto()).toContain("Não há valores ideais definidos");
   });
 
+  it("na demonstração, o botão Dossiê explica que não se gera nada", async () => {
+    await abrir("#analises");
+    [...raiz.querySelectorAll("button")].find((b) => b.textContent === "Dossiê").click();
+    await tick(10);
+    expect(texto()).toContain("Na demonstração não se grava nada");
+  });
+
   it("evolução face à colheita anterior", async () => {
     await abrir("#analises");
     expect(raiz.querySelector(".marcador").textContent).toMatch(/\+40,7\u00a0?%|\+40,7 %/);

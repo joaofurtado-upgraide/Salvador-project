@@ -7,6 +7,7 @@ export const ALLOWED_LOG_KEYS = [
   "path",
   "status",
   "duration_ms",
+  "size_bytes",
   "job",
   "result",
   "count",

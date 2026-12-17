@@ -29,8 +29,11 @@ export const FERRAMENTAS_LEITURA = [
   "get_status",
 ];
 
-/** As únicas escritas do artefacto. `confirm_document` faz-se só na conversa. */
-export const FERRAMENTAS_ESCRITA = ["set_today_metrics", "upload_document"];
+/**
+ * As únicas escritas do artefacto. `build_dossier` só cria o PDF do dossiê (sem efeito clínico).
+ * `confirm_document` faz-se só na conversa.
+ */
+export const FERRAMENTAS_ESCRITA = ["set_today_metrics", "upload_document", "build_dossier"];
 
 /** Capacidade a declarar depois de publicar (`declare_capabilities`). */
 export const MANIFESTO = {
@@ -172,7 +175,7 @@ export class FonteMcp {
     }
   }
 
-  /** Escrita (só `set_today_metrics` e `upload_document`). Nunca se repete sozinha. */
+  /** Escrita (só as de FERRAMENTAS_ESCRITA). Nunca se repete sozinha. */
   async call(tool, args) {
     this.#exigir(FERRAMENTAS_ESCRITA, tool);
     let r;

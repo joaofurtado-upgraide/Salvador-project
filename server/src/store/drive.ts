@@ -13,7 +13,7 @@ import {
 } from "./original-store.js";
 
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive";
-const FOLDER_MIME = "application/vnd.google-apps.folder";
+export const FOLDER_MIME = "application/vnd.google-apps.folder";
 const ROOT_FOLDER = "Originais";
 const FIELDS = "id,size,sha256Checksum,headRevisionId,webViewLink";
 /** Acima deste tamanho o upload é retomável; até lá (inclusive) é multipart. */
@@ -33,18 +33,23 @@ export interface DriveStoreOptions {
   uploadTimeoutMs?: number;
 }
 
-interface DriveFile {
+export interface DriveFile {
   id: string;
+  name?: string;
+  mimeType?: string;
+  parents?: string[];
+  trashed?: boolean;
+  appProperties?: Record<string, string>;
   size?: string;
   sha256Checksum?: string;
   headRevisionId?: string;
   webViewLink?: string;
 }
 
-const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+export const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
 // Nunca se anexa o erro original (Gaxios/fetch) como `cause`: pode trazer URLs, cabeçalhos e tokens.
-function failed(status: number | null): StoreError {
+export function failed(status: number | null): StoreError {
   return new StoreError(
     "store_request_failed",
     status === null ? "Falha de rede ao falar com o Drive." : `O Drive respondeu ${status}.`,
@@ -88,21 +93,19 @@ export function parseServiceAccount(raw: string): { client_email: string; privat
   throw new StoreError("store_invalid_input", "GOOGLE_SERVICE_ACCOUNT_JSON inválido.");
 }
 
-interface Body {
+export interface Body {
   body: Buffer;
   contentType: string;
 }
 
-export class DriveOriginalStore implements OriginalStore {
-  readonly driver = "drive" as const;
-  private readonly drive: string;
-  private readonly api: string;
-  private readonly upload: string;
-  private readonly token: () => Promise<string>;
-  private readonly metadataTimeout: number;
-  private readonly uploadTimeout: number;
-  // Serializa os `put` desta instância: evita pastas duplicadas por corrida.
-  private queue: Promise<unknown> = Promise.resolve();
+/** Cliente HTTP do Drive v3 (autenticação, tempos limite, repetições, pastas); partilhado pelo driver e pela `Entrada`. */
+export class DriveClient {
+  readonly drive: string;
+  readonly api: string;
+  readonly upload: string;
+  readonly token: () => Promise<string>;
+  readonly metadataTimeout: number;
+  readonly uploadTimeout: number;
 
   constructor(options: DriveStoreOptions) {
     this.drive = options.sharedDriveId;
@@ -113,142 +116,7 @@ export class DriveOriginalStore implements OriginalStore {
     this.uploadTimeout = options.uploadTimeoutMs ?? DEFAULT_UPLOAD_TIMEOUT_MS;
   }
 
-  async put(input: PutInput): Promise<PutResult> {
-    assertPutInput(input);
-    const run = this.queue.then(() => this.putNow(input));
-    this.queue = run.catch(() => undefined);
-    return run;
-  }
-
-  private async putNow(input: PutInput): Promise<PutResult> {
-    // Só um ficheiro com o checksum verificado conta como já guardado.
-    const existing = await this.findVerified(input.sha256);
-    if (existing) return this.result(existing.id, existing);
-    const root = await this.ensureFolder(ROOT_FOLDER, this.drive);
-    const year = await this.ensureFolder(String(input.year), root);
-
-    const metadata = {
-      name: input.sha256,
-      parents: [year],
-      mimeType: input.mimeType,
-      appProperties: { ...input.appProperties, hh_sha256: input.sha256 },
-    };
-    const created =
-      input.bytes.byteLength > RESUMABLE_THRESHOLD
-        ? await this.uploadResumable(input, metadata)
-        : await this.uploadMultipart(input, metadata);
-    if (created.sha256Checksum?.toLowerCase() !== input.sha256) {
-      throw new StoreError(
-        "store_checksum_mismatch",
-        "O checksum devolvido pelo Drive não corresponde ao SHA-256 calculado.",
-      );
-    }
-    return this.result(created.id, created);
-  }
-
-  private async uploadMultipart(input: PutInput, metadata: object): Promise<DriveFile> {
-    const boundary = `hh${input.sha256.slice(0, 24)}`;
-    const body = Buffer.concat([
-      Buffer.from(
-        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n` +
-          `--${boundary}\r\nContent-Type: ${input.mimeType}\r\n\r\n`,
-      ),
-      Buffer.from(input.bytes),
-      Buffer.from(`\r\n--${boundary}--`),
-    ]);
-    return this.json<DriveFile>(
-      "POST",
-      `${this.upload}/files?uploadType=multipart&supportsAllDrives=true&fields=${FIELDS}`,
-      { body, contentType: `multipart/related; boundary=${boundary}` },
-      this.uploadTimeout,
-    );
-  }
-
-  /** Upload retomável: abre a sessão com os metadados e envia os bytes para o `Location`. */
-  private async uploadResumable(input: PutInput, metadata: object): Promise<DriveFile> {
-    const init = await this.request(
-      "POST",
-      `${this.upload}/files?uploadType=resumable&supportsAllDrives=true&fields=${FIELDS}`,
-      {
-        body: Buffer.from(JSON.stringify(metadata)),
-        contentType: "application/json; charset=UTF-8",
-      },
-      this.metadataTimeout,
-      {
-        "X-Upload-Content-Type": input.mimeType,
-        "X-Upload-Content-Length": String(input.bytes.byteLength),
-      },
-    );
-    if (!init.ok) throw failed(init.status);
-    const session = init.headers.get("location");
-    if (!session) throw failed(null);
-    const res = await this.request(
-      "PUT",
-      session,
-      { body: Buffer.from(input.bytes), contentType: input.mimeType },
-      this.uploadTimeout,
-    );
-    if (!res.ok) throw failed(res.status);
-    return (await res.json()) as DriveFile;
-  }
-
-  async get(key: string): Promise<Uint8Array> {
-    const res = await this.request(
-      "GET",
-      `${this.api}/files/${encodeURIComponent(key)}?alt=media&supportsAllDrives=true`,
-      undefined,
-      this.uploadTimeout,
-    );
-    if (res.status === 404) throw new StoreError("store_not_found", "Original não encontrado.");
-    if (!res.ok) throw failed(res.status);
-    return new Uint8Array(await res.arrayBuffer());
-  }
-
-  async stat(key: string): Promise<StatResult | null> {
-    const res = await this.request(
-      "GET",
-      `${this.api}/files/${encodeURIComponent(key)}?supportsAllDrives=true&fields=${FIELDS}`,
-      undefined,
-      this.metadataTimeout,
-    );
-    if (res.status === 404) return null;
-    if (!res.ok) throw failed(res.status);
-    const f = (await res.json()) as DriveFile;
-    return {
-      sizeBytes: Number(f.size ?? 0),
-      ...(f.sha256Checksum ? { sha256: f.sha256Checksum.toLowerCase() } : {}),
-    };
-  }
-
-  /** Sem chamar a API: o endereço de visualização deriva do id do ficheiro. */
-  link(key: string): Promise<StoreLink> {
-    return Promise.resolve({
-      url: `https://drive.google.com/file/d/${encodeURIComponent(key)}/view`,
-    });
-  }
-
-  async findBySha256(sha256: string): Promise<string | null> {
-    return (await this.findVerified(sha256))?.id ?? null;
-  }
-
-  /** O ficheiro mais antigo com `hh_sha256` igual e `sha256Checksum` confirmado pelo Drive. */
-  private async findVerified(sha256: string): Promise<DriveFile | null> {
-    assertSha256(sha256);
-    const q = `appProperties has { key='hh_sha256' and value='${sha256}' } and trashed = false`;
-    const hits = await this.list(q, "files(id,size,sha256Checksum,headRevisionId,webViewLink)");
-    return hits.find((f) => f.sha256Checksum?.toLowerCase() === sha256) ?? null;
-  }
-
-  private result(key: string, f: DriveFile): PutResult {
-    return {
-      key,
-      driveFileId: key,
-      ...(f.headRevisionId ? { driveRevisionId: f.headRevisionId } : {}),
-      webViewLink: f.webViewLink ?? `https://drive.google.com/file/d/${key}/view`,
-    };
-  }
-
-  private async ensureFolder(name: string, parent: string): Promise<string> {
+  async ensureFolder(name: string, parent: string): Promise<string> {
     const q = `name = '${esc(name)}' and mimeType = '${FOLDER_MIME}' and '${esc(parent)}' in parents and trashed = false`;
     // Ordenado por criação: se alguma corrida deixou duplicados, todos escolhem o mais antigo.
     const found = await this.list(q, "files(id)");
@@ -265,7 +133,7 @@ export class DriveOriginalStore implements OriginalStore {
     return created.id;
   }
 
-  private async list(q: string, fields: string): Promise<DriveFile[]> {
+  async list(q: string, fields: string): Promise<DriveFile[]> {
     const params = new URLSearchParams({
       q,
       corpora: "drive",
@@ -285,7 +153,7 @@ export class DriveOriginalStore implements OriginalStore {
     return r.files ?? [];
   }
 
-  private async json<T>(
+  async json<T>(
     method: string,
     url: string,
     body: Body | undefined,
@@ -297,7 +165,7 @@ export class DriveOriginalStore implements OriginalStore {
   }
 
   /** Pedidos GET têm uma repetição, com espera, em 429/5xx e em falhas de rede/tempo. */
-  private async request(
+  async request(
     method: string,
     url: string,
     body: Body | undefined,
@@ -335,5 +203,154 @@ export class DriveOriginalStore implements OriginalStore {
       }
       await new Promise((r) => setTimeout(r, RETRY_BACKOFF_MS * attempt));
     }
+  }
+}
+
+export class DriveOriginalStore implements OriginalStore {
+  readonly driver = "drive" as const;
+  private readonly client: DriveClient;
+  // Serializa os `put` desta instância: evita pastas duplicadas por corrida.
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(options: DriveStoreOptions) {
+    this.client = new DriveClient(options);
+  }
+
+  async put(input: PutInput): Promise<PutResult> {
+    assertPutInput(input);
+    const run = this.queue.then(() => this.putNow(input));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async putNow(input: PutInput): Promise<PutResult> {
+    // Só um ficheiro com o checksum verificado conta como já guardado.
+    const existing = await this.findVerified(input.sha256);
+    if (existing) return this.result(existing.id, existing);
+    const root = await this.client.ensureFolder(ROOT_FOLDER, this.client.drive);
+    const year = await this.client.ensureFolder(String(input.year), root);
+
+    const metadata = {
+      name: input.sha256,
+      parents: [year],
+      mimeType: input.mimeType,
+      appProperties: { ...input.appProperties, hh_sha256: input.sha256 },
+    };
+    const created =
+      input.bytes.byteLength > RESUMABLE_THRESHOLD
+        ? await this.uploadResumable(input, metadata)
+        : await this.uploadMultipart(input, metadata);
+    if (created.sha256Checksum?.toLowerCase() !== input.sha256) {
+      throw new StoreError(
+        "store_checksum_mismatch",
+        "O checksum devolvido pelo Drive não corresponde ao SHA-256 calculado.",
+      );
+    }
+    return this.result(created.id, created);
+  }
+
+  private async uploadMultipart(input: PutInput, metadata: object): Promise<DriveFile> {
+    const boundary = `hh${input.sha256.slice(0, 24)}`;
+    const body = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n` +
+          `--${boundary}\r\nContent-Type: ${input.mimeType}\r\n\r\n`,
+      ),
+      Buffer.from(input.bytes),
+      Buffer.from(`\r\n--${boundary}--`),
+    ]);
+    return this.client.json<DriveFile>(
+      "POST",
+      `${this.client.upload}/files?uploadType=multipart&supportsAllDrives=true&fields=${FIELDS}`,
+      { body, contentType: `multipart/related; boundary=${boundary}` },
+      this.client.uploadTimeout,
+    );
+  }
+
+  /** Upload retomável: abre a sessão com os metadados e envia os bytes para o `Location`. */
+  private async uploadResumable(input: PutInput, metadata: object): Promise<DriveFile> {
+    const init = await this.client.request(
+      "POST",
+      `${this.client.upload}/files?uploadType=resumable&supportsAllDrives=true&fields=${FIELDS}`,
+      {
+        body: Buffer.from(JSON.stringify(metadata)),
+        contentType: "application/json; charset=UTF-8",
+      },
+      this.client.metadataTimeout,
+      {
+        "X-Upload-Content-Type": input.mimeType,
+        "X-Upload-Content-Length": String(input.bytes.byteLength),
+      },
+    );
+    if (!init.ok) throw failed(init.status);
+    const session = init.headers.get("location");
+    if (!session) throw failed(null);
+    const res = await this.client.request(
+      "PUT",
+      session,
+      { body: Buffer.from(input.bytes), contentType: input.mimeType },
+      this.client.uploadTimeout,
+    );
+    if (!res.ok) throw failed(res.status);
+    return (await res.json()) as DriveFile;
+  }
+
+  async get(key: string): Promise<Uint8Array> {
+    const res = await this.client.request(
+      "GET",
+      `${this.client.api}/files/${encodeURIComponent(key)}?alt=media&supportsAllDrives=true`,
+      undefined,
+      this.client.uploadTimeout,
+    );
+    if (res.status === 404) throw new StoreError("store_not_found", "Original não encontrado.");
+    if (!res.ok) throw failed(res.status);
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  async stat(key: string): Promise<StatResult | null> {
+    const res = await this.client.request(
+      "GET",
+      `${this.client.api}/files/${encodeURIComponent(key)}?supportsAllDrives=true&fields=${FIELDS}`,
+      undefined,
+      this.client.metadataTimeout,
+    );
+    if (res.status === 404) return null;
+    if (!res.ok) throw failed(res.status);
+    const f = (await res.json()) as DriveFile;
+    return {
+      sizeBytes: Number(f.size ?? 0),
+      ...(f.sha256Checksum ? { sha256: f.sha256Checksum.toLowerCase() } : {}),
+    };
+  }
+
+  /** Sem chamar a API: o endereço de visualização deriva do id do ficheiro. */
+  link(key: string): Promise<StoreLink> {
+    return Promise.resolve({
+      url: `https://drive.google.com/file/d/${encodeURIComponent(key)}/view`,
+    });
+  }
+
+  async findBySha256(sha256: string): Promise<string | null> {
+    return (await this.findVerified(sha256))?.id ?? null;
+  }
+
+  /** O ficheiro mais antigo com `hh_sha256` igual e `sha256Checksum` confirmado pelo Drive. */
+  private async findVerified(sha256: string): Promise<DriveFile | null> {
+    assertSha256(sha256);
+    const q = `appProperties has { key='hh_sha256' and value='${sha256}' } and trashed = false`;
+    const hits = await this.client.list(
+      q,
+      "files(id,size,sha256Checksum,headRevisionId,webViewLink)",
+    );
+    return hits.find((f) => f.sha256Checksum?.toLowerCase() === sha256) ?? null;
+  }
+
+  private result(key: string, f: DriveFile): PutResult {
+    return {
+      key,
+      driveFileId: key,
+      ...(f.headRevisionId ? { driveRevisionId: f.headRevisionId } : {}),
+      webViewLink: f.webViewLink ?? `https://drive.google.com/file/d/${key}/view`,
+    };
   }
 }

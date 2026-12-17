@@ -15,10 +15,12 @@ export function criarCliente(
   db: Db,
   now: Date = AGORA_TESTE,
   extra: Partial<Parameters<typeof createApp>[0]> = {},
+  /** Variáveis de ambiente a mais para a configuração (ex.: OURA_ENABLED). */
+  env: Record<string, string> = {},
 ): Cliente {
   const { key, sha256 } = novaChave();
   const app = createApp({
-    config: loadConfig({ NODE_ENV: "test", MCP_API_KEY_SHA256: sha256 }),
+    config: loadConfig({ NODE_ENV: "test", MCP_API_KEY_SHA256: sha256, ...env }),
     db,
     now: () => now,
     ...extra,
