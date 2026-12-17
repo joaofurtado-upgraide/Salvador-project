@@ -1,6 +1,6 @@
 # Spec: Iteração 0 — Fundação
 
-- Estado: Em execução
+- Estado: Concluída em código (commit 686768e, 14/12/2026); falta a validação no iPhone e na conta Claude do João (#6)
 - Data: 2026-12-14
 - Issues: #2 [INF-1], #3 [INF-2], #7 [D2], #4 [INF-3], #5 [INF-4], #6 [INF-5]
 - Fontes: `docs/adr/0000-resumo.md`, ADR 0002 (servidor MCP), ADR 0003 (alojamento e esquema), ADR 0004 (métricas e gerador), `docs/requisitos.md` (QR1–QR12)

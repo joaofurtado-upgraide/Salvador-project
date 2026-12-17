@@ -208,3 +208,64 @@ Todas consultadas a 2026-12-14.
 21. [Claude AI iPhone app can now connect to Apple Health in the US](https://www.macrumors.com/2026/01/22/claude-ai-adds-apple-health-connectivity/) — MacRumors, 22/01/2026
 22. [Developer mode and MCP connectors in ChatGPT](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-connectors) — Centro de ajuda da OpenAI
 23. [Updates to our consumer terms](https://www.anthropic.com/news/updates-to-our-consumer-terms) — Anthropic (lida só no resumo da pesquisa)
+
+## Verificação de fornecedores (17/12/2026)
+
+Verificação das afirmações sobre a Anthropic que estavam `[A CONFIRMAR]` em `docs/legal/consentimento.md` e `docs/legal/politica-privacidade.md`. Só fontes da própria Anthropic, lidas a 17/12/2026. Não é parecer jurídico.
+
+### Factos
+
+| Afirmação | Veredicto | O que a fonte diz | Fonte |
+|---|---|---|---|
+| Conta de consumidor: "retenção de 30 dias" com o treino desligado | Confirmado, com correção | Os 30 dias contam **depois de a conversa ser apagada**: sai do histórico na hora e dos sistemas da Anthropic "within 30 days". Enquanto não for apagada, fica no histórico. | [V1] [V2] [V3] |
+| Com o treino ligado, 5 anos | Confirmado | "up to 5 years", em formato desidentificado, nos circuitos de treino. | [V1] [V3] |
+| Conversas assinaladas por segurança usadas mesmo com o treino desligado | Confirmado, com números | Entradas e saídas guardadas até 2 anos e pontuações de classificação até 7 anos. | [V1] [V2] [V4] |
+| Voz: transcrição no histórico, áudio não guardado por omissão | Confirmado | "the recording is deleted, and the transcript is saved in your chat history". | [V5] |
+| O compromisso de não treinar com dados de saúde cobre conectores personalizados | Refutado | O anúncio de 11/1/2026 cobre só as integrações de saúde dos EUA (HealthEx, Function, Apple Health, Health Connect). Não fala de conectores personalizados. | [V6] |
+| O conteúdo que chega por conectores personalizados entra no treino | Refutado em parte | Regra geral das contas de consumidor: os dados de treino não incluem "raw content from connectors (e.g. Google Drive), including remote and local MCP servers", salvo se forem copiados para a conversa. A conversa em si (o que ele diz e as respostas do Claude, que repetem os números) segue a opção de treino. O artigo dos conectores Google diz isso mesmo para as respostas do Claude. | [V7] [V8] |
+| Região da conta Claude | Confirmado: EUA | "data is stored in the US". O tráfego pode ser encaminhado para "select countries in the US, Europe, Asia and Australia". Não há opção UE para contas de consumidor. | [V9] |
+| Entidade responsável na UE (conta Claude) | Confirmado | "Anthropic Ireland, Limited", como responsável pelo tratamento. Transferências: decisões de adequação e cláusulas contratuais-tipo. A política não fala do Data Privacy Framework. | [V2] |
+| API: não há treino com os dados | Confirmado | "Anthropic may not train models on Customer Content from Services." | [V10] [V11] |
+| API: retenção | Confirmado: 30 dias | Entradas e saídas apagadas "within 30 days". Os modelos Fable e Mythos ("Covered Models") guardam pedidos e respostas "at least 30 days" e depois apagam; não aceitam retenção zero. Conteúdo assinalado: até 2 anos. | [V12] [V13] [V14] |
+| API: região | Confirmado: EUA, sem opção UE | `inference_geo` só aceita `global` (por omissão) e `us`. O armazenamento (`workspace geo`) só existe em `us`. | [V15] |
+| API: mecanismo de transferência | Confirmado: cláusulas contratuais-tipo | DPA incorporado nos termos comerciais; módulos 2 e 3 das cláusulas e adenda do Reino Unido. Para clientes na UE, a parte contratante é a Anthropic Ireland, Limited. | [V10] [V16] |
+| API: o DPA cobre dados de saúde | **Refutado** | Anexo 1, B.3: "Special categories of personal data (if applicable): None." O DPA não proíbe enviar dados sensíveis, mas descreve o tratamento como não os incluindo. É a mesma situação do DPA do Railway (ADR 0003). | [V16] |
+
+### Impacto
+
+- **Consentimento e política de privacidade:** os dois textos foram atualizados com a região (EUA), a regra dos 30 dias corrigida, a regra dos conectores e o aviso sobre o DPA da API.
+- **Condição 5 da decisão (treino desligado no setup):** mantém-se e fica mais importante. A regra dos conectores só protege o conteúdo em bruto das ferramentas; as respostas do Claude levam os mesmos números.
+- **Risco 5 do resumo (0000):** a frase "retenção de 30 dias" está imprecisa (são 30 dias depois de apagar), e falta-lhe o ponto do DPA da API.
+- **Modelo da frase do dia e da leitura de documentos:** com um modelo Fable, a Anthropic guarda os pedidos pelo menos 30 dias. Com os outros modelos, até 30 dias. A diferença é pequena, mas deve estar escrita.
+
+### Propostas para o João
+
+Nenhuma muda a arquitetura aceite. São para decidir.
+
+1. **Proposta: aceitar o risco do DPA da API com consentimento expresso (ponto D), como já se faz com o Railway.** Alternativas avaliadas: (a) chamar o Claude por um fornecedor de cloud com região UE e DPA que cobre categorias especiais (Amazon Bedrock ou Google Cloud); a documentação da Anthropic diz que nesses casos o processador é o fornecedor de cloud [V13] e a região é a do endpoint [V15], mas os detalhes não foram verificados nesta pesquisa e implica conta e driver novos (ADR 0005); (b) retenção zero ou acordo à medida com a Anthropic, que não é self-service e não existe para os modelos Fable [V14]. Recomendação: aceitar agora, porque a conversa na conta Claude já leva os mesmos dados para os EUA; reavaliar (a) antes dos dados reais se o João quiser reduzir a exposição.
+2. **Proposta: corrigir a frase "retenção de 30 dias"** no risco 5 do `0000-resumo.md` e na pergunta 5 deste ADR para "apagadas dos sistemas da Anthropic até 30 dias depois de ele as apagar", e acrescentar o DPA da API ao risco 5.
+3. **Proposta: no setup, explicar-lhe que as conversas ficam no histórico até ele as apagar**, e decidir se se usa uma rotina de limpeza. Não há retenção automática curta nas contas de consumidor.
+
+### Fontes da verificação
+
+Todas lidas a 2026-12-17.
+
+- [V1] [How long do you store my data?](https://privacy.claude.com/en/articles/10023548-how-long-do-you-store-my-data) — Centro de privacidade da Anthropic, artigo de 1/7/2026
+- [V2] [Privacy Policy](https://www.anthropic.com/legal/privacy) — Anthropic, em vigor desde 10/12/2026
+- [V3] [Updates to Consumer Terms and Privacy Policy](https://www.anthropic.com/news/updates-to-our-consumer-terms) — Anthropic, 28/8/2025 (desta vez lida na fonte)
+- [V4] [What are the model improvement privacy settings](https://privacy.claude.com/en/articles/12109829-what-are-the-model-improvement-privacy-settings) — Centro de privacidade da Anthropic
+- [V5] [Use voice mode](https://support.claude.com/en/articles/11101966-use-voice-mode) — Centro de ajuda do Claude
+- [V6] [Advancing Claude in healthcare and the life sciences](https://www.anthropic.com/news/healthcare-life-sciences) — Anthropic, 11/1/2026, editado a 7/2/2026
+- [V7] [Is my data used for model training? (consumidor)](https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training) — Centro de privacidade da Anthropic, artigo de 16/3/2026
+- [V8] [Use Google Workspace connectors](https://support.claude.com/en/articles/10166901-use-google-workspace-connectors) — Centro de ajuda do Claude
+- [V9] [Where are your servers located?](https://privacy.claude.com/en/articles/7996890-where-are-your-servers-located-do-you-host-your-models-on-eu-servers) — Centro de privacidade da Anthropic, artigo de 15/6/2026
+- [V10] [Commercial Terms of Service](https://www.anthropic.com/legal/commercial-terms) — Anthropic, em vigor desde 17/6/2025
+- [V11] [Is my data used for model training? (comercial)](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) — Centro de privacidade da Anthropic, artigo de 18/8/2026
+- [V12] [How long do you store my organization's data?](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) — Centro de privacidade da Anthropic, artigo de 1/7/2026
+- [V13] [API and data retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention) — Documentação da API
+- [V14] [Covered Models](https://support.claude.com/en/articles/15425695) — Centro de ajuda do Claude
+- [V15] [Data residency](https://platform.claude.com/docs/en/manage-claude/data-residency) — Documentação da API
+- [V16] [Data Processing Addendum](https://www.anthropic.com/legal/data-processing-addendum) — Anthropic, em vigor desde 24/2/2025; a linha B.3 foi confirmada no texto da página
+- [Subprocessadores](https://trust.anthropic.com/subprocessors) — Trust Center da Anthropic: Google Cloud, AWS e Azure como infraestrutura "Worldwide"; nenhum subprocessador listado como só UE
+
+Não verificado: se a Anthropic PBC está inscrita no Data Privacy Framework (a lista oficial não se deixou ler de forma automática); as regiões UE do Claude nos fornecedores de cloud.

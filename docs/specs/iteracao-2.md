@@ -1,6 +1,6 @@
 # Spec: Iteração 2 — MVP: documentos, frase do dia e ecrãs
 
-- Estado: Em execução
+- Estado: Concluída em código (commit 35f0b57, 15/12/2026); validação no iPhone e na conta Claude por fazer
 - Data: 2026-12-15
 - Issues: #17 [INF-6], #18 [D3], #19 [D4], #20 [ARQ-1], #21 [D5], #22 [E1], #23 [E2], #24 [E3], #25 [E4], #26 [E5], #27 [E7]
 - Fontes: ADR 0005 (leitura e pesquisa), ADR 0006 (Atalho "Guardar no Health Hub"), ADR 0007 (artefacto), ADR 0008 (originais no Drive), ADR 0002 (tabela de ferramentas), `docs/requisitos.md` (QR1–QR12), `docs/specs/iteracao-0.md` e `iteracao-1.md` (o que já existe)

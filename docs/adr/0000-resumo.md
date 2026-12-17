@@ -147,3 +147,15 @@ Tomadas durante a iteração 4 (dados reais e setup, parte de código) e apontad
 - **Backups:** bucket próprio, cifra AES-256-GCM em blocos de 1 MiB, retenção 30 diários + 12 mensais, `BACKUP_DATABASE_URL` com credenciais de dono no `jobs` (raio de impacto aceite). Só `production` exige `BACKUP_*`. O "dead man's switch" a 36 horas fica por montar (lista de verificação). Proposta.
 - **Dossiê sem nome na capa por omissão:** o perfil não guarda o nome; `patient_name` vai no pedido (o botão do artefacto não o passa). A escolher pelo João: guardar o nome no perfil no setup, ou dizê-lo na conversa. Por decidir.
 - **Um valor que a marca passa a `UNSCORABLE` fica gravado** (não é apagado); só um `PENDING_SCORE` ou `UNSCORABLE` novo nunca vira zero (0004). Proposta.
+
+## Verificações de 17/12/2026 (por decidir pelo João)
+
+Research com fontes nos ADR 0001, 0003, 0004 e 0008. Nenhuma decisão foi mudada; tudo o que se segue é **Proposta**.
+
+- **Prazo do Railway, 01/01/2027:** o Railway deixa de ler o `railway.json` (Config as Code descontinuado). Um `jobs` sem cron gravado no serviço corre uma vez e pára, sem erro. Proposta: gravar à mão, até 31/12/2026, o cron `*/15 * * * *`, o builder Dockerfile e o caminho, o healthcheck e o reinício em cada serviço, no staging e em produção, e confirmar com um deploy sem `railway.json` na raiz (0003).
+- **Onde correm `ops:backup` e `ops:restore`:** só a imagem do `jobs` tem o `pg_dump`/`pg_restore` 18, e o `jobs` é um cron sem contentor ativo para o SSH. Proposta: a `api` passa a usar a mesma imagem Dockerfile; alternativa temporária, um serviço `ops` com essa imagem (0003). Bloqueia o ensaio de restauro.
+- **Versão fixa do `postgresql-client-18`:** sai do `apt.postgresql.org` ao terceiro pacote novo. Proposta: juntar o `apt-archive.postgresql.org` como segunda fonte no Dockerfile (testado numa imagem descartável) (0003).
+- **Base de produção só depois de o workspace estar em Pro** (as cópias nativas só nascem ligadas assim) e PITR ligado à mão (0003).
+- **DPA da API da Anthropic declara "categorias especiais: nenhuma"**, como o do Railway. Proposta: aceitar o risco com consentimento expresso no ponto D; a alternativa (Claude por Bedrock ou Google Cloud na UE) pede conta e driver novos (0001). O risco 5 deve passar a incluí-lo.
+- **Retenção da conta Claude:** os 30 dias contam depois de a conversa ser apagada; até lá fica no histórico. Corrigir o risco 5 e decidir se há rotina de limpeza (0001).
+- **Drive:** manter a delegação ao nível do domínio em produção e pôr na preparação a política de região "Europa" na unidade organizacional de topo, com o Drive partilhado "Health Hub" nessa unidade (0008).

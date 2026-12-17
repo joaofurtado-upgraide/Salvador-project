@@ -287,3 +287,47 @@ iPhone
 - Relatos da comunidade Apple sobre "Guardar ficheiro" e Google Drive: [iOS 15](https://discussions.apple.com/thread/253208725) e [iOS 18](https://discussions.apple.com/thread/256042925) (vistos no resumo da pesquisa).
 
 Notas: as estimativas de esforço são nossas. Os pontos marcados como "não documentado" são ausência de evidência na documentação oficial, não confirmação do contrário. O que diz respeito ao Railway e ao R2 vem do ADR 0003.
+
+## Verificação de fornecedores (17/12/2026)
+
+Verificação das afirmações sobre a Google que estavam `[A CONFIRMAR]` em `docs/legal/politica-privacidade.md`. Só fontes da própria Google, lidas a 17/12/2026. Não é parecer jurídico.
+
+### Factos
+
+| Afirmação | Veredicto | O que a fonte diz | Fonte |
+|---|---|---|---|
+| A política de região cobre o conteúdo dos ficheiros do Drive em repouso, não registos nem cache | Confirmado | Coberto: "Original file content uploaded to Drive". Registos e conteúdo em cache ficam de fora. O que não está coberto pode ser guardado ou tratado em qualquer sítio onde a Google ou os subcontratantes tenham instalações. | [G1] [G3] |
+| Business Standard tem região de dados em repouso | Confirmado | Está no nível "Fundamental Data Regions", só em repouso, com Business Plus, Enterprise Standard e Frontline Starter e Standard. | [G1] [G2] |
+| "Só as edições Enterprise cobrem o processamento" | Impreciso, corrigido | O processamento só fica coberto em **Enterprise Plus, Enterprise Essentials Plus e Frontline Plus**, ou com os suplementos "Enterprise Data Regions" e "Assured Controls". A edição Enterprise Standard **não** cobre o processamento. | [G1] [G2] |
+| Regiões disponíveis | Confirmado | Estados Unidos, Europa ou sem preferência. Aplica-se por unidade organizacional ou por grupo. | [G2] |
+| Região dos ficheiros criados por uma conta de serviço | Inconclusivo | A Google continua a não o dizer. Há três regras oficiais que apontam em sentidos diferentes: (1) "Google Drive stores files in the region designated by the data region policy of the file creator"; (2) quem não tem uma edição suportada não fica coberto, mesmo com a política aplicada à sua unidade organizacional (uma conta de serviço não tem licença); (3) um Drive partilhado pode ser atribuído a uma unidade organizacional e "the data in those shared drives follows your data region policies". A regra 3 é nova face à pesquisa de 14/12 e sugere que a política do Drive partilhado pode valer seja quem for o criador, mas a página não o afirma. | [G1] [G2] [G4] |
+| O CDPA cobre categorias especiais de dados | Confirmado | "Customer Personal Data" inclui "any special categories of personal data or sensitive data defined under Applicable Privacy Law". O CDPA foi alterado a 15/12/2026, depois da pesquisa de 14/12; a definição mantém-se. | [G5] |
+| Mecanismo de transferência | Confirmado | Sem requisito para países adequados. Para os restantes: a solução alternativa que a Google adotar (por exemplo, um quadro de proteção de dados reconhecido) ou, na falta dela, cláusulas contratuais-tipo. Apagamento num máximo de 180 dias. | [G5] |
+| Lixo do Drive: 30 dias | Confirmado | "Files you move to the Trash are deleted forever after 30 days." | [G6] |
+
+### Impacto
+
+- **Política de privacidade:** a linha da Google foi corrigida (edições que cobrem o processamento) e ficou com o mecanismo de transferência. Continuam `[A CONFIRMAR]` a edição do Workspace (depende do Salvador) e a região dos ficheiros criados por conta de serviço.
+- **Texto deste ADR:** a frase "O processamento só fica coberto nas edições Enterprise" (secção "Região de dados") está imprecisa; a tabela de edições, que diz Enterprise Plus, está certa.
+- **Sub-decisão do acesso ao Drive:** mantém-se. A delegação ao nível do domínio em produção continua a ser a única configuração que cumpre as três regras ao mesmo tempo: o criador é um utilizador com licença e o Drive partilhado está numa unidade organizacional com a política Europa.
+
+### Propostas para o João
+
+Nenhuma muda a decisão aceite.
+
+1. **Proposta: acrescentar um passo à preparação da produção.** Definir a política de região "Europa" na unidade organizacional de topo e confirmar, em Aplicações > Google Workspace > Drive e Documentos > Gerir Drives partilhados, que o Drive "Health Hub" está nessa unidade. Por omissão as políticas do topo aplicam-se a todos os Drives partilhados [G4]. Custa dois minutos e cobre a regra 3.
+2. **Proposta: manter a pergunta ao suporte da Google**, agora mais precisa: "num Drive partilhado atribuído a uma unidade organizacional com região Europa, um ficheiro criado por uma conta de serviço membro fica na Europa?". Se a resposta for sim, pode simplificar-se para membro simples, como este ADR já previa.
+3. **Proposta: não subir de edição só pelo processamento.** Cobrir o processamento exige Enterprise Plus ou um suplemento pago; para um utilizador e ficheiros que o servidor só lê e grava, o ganho não justifica. O consentimento passa a dizer com clareza que só o repouso fica na UE.
+
+### Fontes da verificação
+
+Todas lidas a 2026-12-17.
+
+- [G1] [Dados cobertos pelas regiões de dados](https://knowledge.workspace.google.com/admin/compliance/data-covered-by-data-regions) — Ajuda do Google Workspace, atualizada a 10/12/2026
+- [G2] [Escolher a localização geográfica dos dados](https://knowledge.workspace.google.com/admin/compliance/choose-a-geographic-location-for-your-data) — Ajuda do Google Workspace, atualizada a 10/12/2026
+- [G3] [Termos específicos dos serviços do Google Workspace](https://workspace.google.com/terms/service-terms/) — secção das regiões de dados, alterados a 12/10/2026 (lidos os primeiros 100 000 caracteres)
+- [G4] [Gerir políticas de dados de Drives partilhados específicos](https://knowledge.workspace.google.com/admin/drive/manage-data-policies-for-specific-shared-drives) — Ajuda do Google Workspace, atualizada a 10/12/2026
+- [G5] [Cloud Data Processing Addendum](https://cloud.google.com/terms/data-processing-addendum) — Google, alterado a 15/12/2026; definições e transferências confirmadas no texto da página
+- [G6] [Lixo do Drive](https://support.google.com/drive/answer/2375102) — Ajuda do Google Drive (a parte sobre Drives partilhados veio truncada)
+
+Não verificado: se o suplemento "Enterprise Data Regions" se pode juntar a uma edição Business; o comportamento real de um ficheiro criado por conta de serviço (só um teste ou o suporte da Google respondem).

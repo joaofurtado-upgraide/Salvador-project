@@ -28,18 +28,20 @@ O staging existe e está no ar, com dados gerados e o RAG ligado (decisão do Jo
    - fazer o `railway up` com o ficheiro do serviço copiado para `railway.json` na raiz.
 
    O `cronSchedule` do `jobs` só ficou aplicado com a segunda forma. O `railway environment edit` não aplicou nada: responde "No changes to apply".
+
+   **Porquê, e o prazo (verificado a 17/12/2026, ADR 0003).** O Railway descontinuou o Config as Code. Lê sozinho um `railway.json` ou `railway.toml` na raiz do que se envia, mas os serviços novos já não podem indicar outro caminho, e **a 01/01/2027 deixa de ler estes ficheiros**. O que o ficheiro define vale só para o deploy em que é lido e não fica guardado no serviço. Depois dessa data os deploys não falham: o `jobs` fica sem cron, corre uma vez e não volta a correr. **Até 31/12/2026**, gravar nas definições de cada serviço o cron, o builder, o caminho do Dockerfile, a política de reinício, o healthcheck e o Serverless desligado (tabela em `docs/producao.md`, secção 1), e confirmar com um deploy sem `railway.json` na raiz. Não há variável `RAILWAY_CONFIG_FILE`.
 2. **O `onnxruntime-node`** (dependência do modelo local do RAG) tenta descarregar binários CUDA no `postinstall` e falha no build. Resolve-se com `ONNXRUNTIME_NODE_INSTALL=skip` nos dois serviços. Os binários de CPU já vêm no pacote.
-3. **Sem chave SSH registada na conta do Railway** não há `railway ssh`. Por isso o arranque da `api` encadeia, nesta ordem: `db:migrate:built`, `db:app-role:built`, `seed:staging:built` e `start:api`. Os quatro são idempotentes: as migrações só aplicam as que faltam, o papel e o seed saem sem fazer nada se já estiver tudo feito. O seed é idempotente pelo par (seed, versão do gerador): com o mesmo par, sai com sucesso seja qual for a `--anchor` (a âncora só conta numa carga nova); outro seed ou outra versão do gerador recusa. O `RAILPACK_START_CMD` da `api` tem esta cadeia. Em produção, o `seed` sai da cadeia (aliás, recusa correr).
+3. **Sem chave SSH registada na conta do Railway** não há `railway ssh` (regista-se com `railway ssh keys add` ou `railway ssh keys github`, pelo João; a CLI também o propõe na primeira vez). Por isso o arranque da `api` encadeia, nesta ordem: `db:migrate:built`, `db:app-role:built`, `seed:staging:built` e `start:api`. Os quatro são idempotentes: as migrações só aplicam as que faltam, o papel e o seed saem sem fazer nada se já estiver tudo feito. O seed é idempotente pelo par (seed, versão do gerador): com o mesmo par, sai com sucesso seja qual for a `--anchor` (a âncora só conta numa carga nova); outro seed ou outra versão do gerador recusa. O `RAILPACK_START_CMD` da `api` tem esta cadeia. Em produção, o `seed` sai da cadeia (aliás, recusa correr).
 4. **O `index_archive` indexa o que existir na execução seguinte do cron.** Depois de um seed novo, a pesquisa responde `retrieval: "text"` até essa execução.
 
-> **O `jobs` usa o Dockerfile** (`railway/jobs.Dockerfile`, escolhido por `railway/jobs.json`) desde 16/12/2026, para trazer o `pg_dump` 18 do backup (`docs/producao.md`). Não tem `RAILPACK_BUILD_CMD` nem `RAILPACK_START_CMD`; o `ONNXRUNTIME_NODE_INSTALL=skip` já está no Dockerfile. Com um Dockerfile o serviço precisa de `RAILWAY_DOCKERFILE_PATH` ou do caminho do ficheiro de configuração indicado nas definições (como no ponto 1 acima). Ainda **não foi feito deploy** com esta imagem no staging.
+> **O `jobs` usa o Dockerfile** (`railway/jobs.Dockerfile`, escolhido por `railway/jobs.json`) desde 16/12/2026, para trazer o `pg_dump` 18 do backup (`docs/producao.md`). Não tem `RAILPACK_BUILD_CMD` nem `RAILPACK_START_CMD`; o `ONNXRUNTIME_NODE_INSTALL=skip` já está no Dockerfile. O `railway/jobs.json` só escolhe o Dockerfile enquanto o Railway o ler (até 01/01/2027, ponto 1 acima). O caminho duradouro é gravar no serviço o builder Dockerfile e o caminho `railway/jobs.Dockerfile`, ou definir a variável `RAILWAY_DOCKERFILE_PATH` (pelo João), e gravar o Cron Schedule `*/15 * * * *` em Settings. Ainda **não foi feito deploy** com esta imagem no staging.
 
 ### O que muda com o deploy da iteração 4 no staging
 
 Antes do primeiro deploy (`railway up`, só a pedido do João):
 
 1. **`NODE_ENV`.** O Dockerfile do `jobs` já não fixa `NODE_ENV`: o valor vem sempre da variável do serviço. Confirmar na interface que o `jobs` **e** a `api` têm `NODE_ENV=staging` **antes** do deploy. Sem ele o `jobs` corre em `development` (e a `api` não valida o `Host`). Nunca `production` no staging: exigiria `BACKUP_*`.
-2. **`jobs` por Dockerfile.** Já descrito acima (caminho do ficheiro de configuração nas definições do serviço, sem `RAILPACK_*` herdados).
+2. **`jobs` por Dockerfile.** Já descrito acima (builder, caminho do Dockerfile e cron gravados nas definições do serviço, sem `RAILPACK_*` herdados).
 3. **Migrações 0017 a 0021.** Correm sozinhas na cadeia de arranque da `api` (`db:migrate:built`). São compatíveis com a base do staging, que tem dados do seed. A 0017 apaga `sistema.oauth_token`, que nada usava. Entre a migração e o novo código, o `get_status` antigo pode falhar durante segundos.
 4. **Âncora do seed.** Ver o ponto 3 acima: com o seed idempotente, mudar o dia já não pára o arranque.
 5. **Artefacto.** `build_dossier` é uma ferramenta nova: depois de publicar o artefacto, repetir o `declare_capabilities` (senão o botão "Dossiê" responde `not_granted`; ver `artifact/README.md`). Se a lista de ferramentas do conector "Health Hub" mudou (31 ferramentas), o Claude no iPhone precisa de a recarregar.
@@ -61,7 +63,7 @@ Criar dois serviços a partir deste repositório (ramo a decidir pelo João), am
 | `api` | `/railway/api.json` | HTTP: `POST /mcp`, `/health`. No staging real as migrações correm no arranque (cadeia do `RAILPACK_START_CMD`); o `preDeployCommand` do ficheiro só vale com SSH. |
 | `jobs` | `/railway/jobs.json` | Cron `*/15 * * * *` (UTC). Decide pela hora de Lisboa o que corre. **Build por Dockerfile** (`railway/jobs.Dockerfile`, com o `pg_dump` 18): o `RAILPACK_*` já não vale para este serviço. |
 
-Em cada serviço: Settings, "Config as code", indicar o caminho do ficheiro (o Railway não o procura sozinho fora da raiz).
+Os dois ficheiros são só referência: o Config as Code do Railway está descontinuado, os serviços novos já não podem indicar o caminho de um ficheiro, e a 01/01/2027 os ficheiros deixam de ser lidos. Em cada serviço, em Settings, gravar à mão o que o ficheiro diz (tabela em `docs/producao.md`, secção 1, "Definições dos serviços").
 
 Na `api`, confirmar que o **Serverless ("App Sleeping") está desligado** (`sleepApplication: false` já vem no ficheiro).
 
@@ -136,7 +138,7 @@ Sincronização da Whoop e da Oura (D1): o job `sync_wearables` corre nas janela
    `pnpm --filter @health-hub/server db:app-role:built`, **dentro do contentor da `api`** (ver a nota abaixo).
 2. Compor `DATABASE_URL` com o utilizador `hh_app` e essa palavra-passe, e fazer novo deploy.
 
-> **Onde correr os comandos de operador.** `railway run` executa **localmente** com as variáveis do serviço, por isso não chega a `*.railway.internal` (a base de dados não tem proxy TCP público, de propósito). Os comandos têm de correr **dentro do contentor** da `api`, p. ex. com `railway ssh` (a pedido do João) e, lá dentro, os scripts `:built` (`node dist/...`), porque o `tsx` pode não estar na imagem. Scripts disponíveis: `db:migrate:built`, `db:app-role:built`, `seed:staging:built` e `seed:export:built`. O mesmo vale para quem preferir o terminal do serviço na interface do Railway.
+> **Onde correr os comandos de operador.** `railway run` executa **localmente** com as variáveis do serviço, por isso não chega a `*.railway.internal` (a base de dados não tem proxy TCP público, de propósito). Os comandos têm de correr **dentro do contentor** da `api`, com `railway ssh --service api --environment staging` (a pedido do João; exige uma chave SSH registada com `railway ssh keys add`) e, lá dentro, os scripts `:built` (`node dist/...`), porque o `tsx` pode não estar na imagem. Scripts disponíveis: `db:migrate:built`, `db:app-role:built`, `seed:staging:built` e `seed:export:built`. A interface do Railway não tem terminal no serviço: só "Copy SSH Command", que usa a mesma CLI e a mesma chave. O `ops:backup:built` e o `ops:restore:built` não correm na `api`, que não tem o `pg_dump` 18 (ver `docs/producao.md`, secção 6).
 
 ## 5. Chave do conector
 
@@ -154,7 +156,7 @@ O comando recusa correr em `production`, é idempotente (com o mesmo seed e vers
 
 ## 7. Verificação (issue #3)
 
-As consultas SQL abaixo (e as do guia do iPhone, passo 7) correm no separador **Data / Query** do Postgres, na interface do Railway (não há proxy TCP público para ligar um cliente de fora). As verificações de permissões do ponto 2 exigem ligar como `hh_app`; se a interface só ligar como dono, correr esse ponto de dentro do contentor da `api` com um pequeno `node` que use o `DATABASE_URL`.
+As consultas SQL abaixo (e as do guia do iPhone, passo 7) correm no separador **Data / Query** do Postgres, na interface do Railway (não há proxy TCP público para ligar um cliente de fora). Com uma chave SSH registada, `railway connect <serviço Postgres> --environment staging` abre um `psql` local por um túnel SSH, sem proxy público. As verificações de permissões do ponto 2 exigem ligar como `hh_app`; se a interface só ligar como dono, correr esse ponto de dentro do contentor da `api` com um pequeno `node` que use o `DATABASE_URL`.
 
 1. **Extensões.** Como dono, `SELECT name, default_version FROM pg_available_extensions WHERE name IN ('vector', 'unaccent');` devolve as duas linhas.
 2. **`arquivo` só acrescenta.** Ligado como `hh_app`: `UPDATE arquivo.note SET text = text;` e `DELETE FROM arquivo.note;` falham com "permission denied".
@@ -168,7 +170,7 @@ As consultas SQL abaixo (e as do guia do iPhone, passo 7) correm no separador **
 - Os nomes dos campos de `railway/*.json` foram conferidos com o esquema oficial (`https://railway.com/railway.schema.json`, lido a 14/12/2026). O `builder: "RAILPACK"` está marcado como **experimental** nesse esquema; se falhar, trocar por `NIXPACKS`.
 - O Railpack pode ou não incluir devDependencies na imagem final; por isso a produção usa só `node dist/...`.
 - Um serviço com `cronSchedule` corre o `startCommand` e tem de terminar: o `jobs` fecha o pool e sai (código 0, ou 1 em erro; timeout global de 14 minutos; só se reclamam documentos novos se restarem pelo menos 9 minutos, porque uma leitura pode demorar até 8).
-- O Railway só aplica o ficheiro de configuração ao serviço se o caminho estiver indicado nas definições. **Confirmado a 16/12/2026**: ver "O que o primeiro deploy ensinou".
+- O Railway só aplica o ficheiro de configuração ao serviço se o caminho estiver indicado nas definições ou se o ficheiro estiver na raiz com o nome `railway.json` ou `railway.toml`. **Confirmado a 16/12/2026** no staging e a 17/12/2026 na documentação. O mecanismo acaba a 01/01/2027: ver "O que o primeiro deploy ensinou", ponto 1.
 
 ## Testes locais: Postgres dentro do WSL2
 

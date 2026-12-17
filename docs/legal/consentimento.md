@@ -31,8 +31,8 @@ Anthropic, Railway, Google, Whoop, Oura e, só se aceitar, Voyage AI. Para cada 
 
 Três coisas que deve saber antes de aceitar:
 
-1. **O Railway não dá garantias de tratamento de dados de saúde só na UE.** O servidor e a base de dados estão na UE (Amesterdão), mas os registos técnicos ficam nos EUA, e o contrato público do Railway exclui categorias especiais de dados. Por isso cifrámos as chaves e as cópias de segurança, e não pomos dados de saúde nos registos.
-2. **As conversas com o Claude passam pela Anthropic.** Os 30 dias de retenção só valem se a opção de treino da sua conta for desligada no setup (ligada, são 5 anos e pode haver treino). O responsável desliga-a no setup. Região: `[A CONFIRMAR]`.
+1. **O Railway não dá garantias de tratamento de dados de saúde só na UE.** O servidor e a base de dados estão na UE (Amesterdão), mas os registos técnicos ficam nos EUA, durante 90 dias, e o contrato público do Railway exclui categorias especiais de dados. Por isso cifrámos as chaves e as cópias de segurança, e não pomos dados de saúde nos registos.
+2. **As conversas com o Claude passam pela Anthropic, que guarda os dados nos EUA.** Não há opção de região UE. As conversas ficam no seu histórico até as apagar; depois de apagadas, saem dos sistemas da Anthropic em até 30 dias. Isto só vale se a opção de treino da sua conta for desligada no setup (ligada, os dados podem ficar até 5 anos e pode haver treino). O responsável desliga-a no setup. Os documentos que o servidor envia à Anthropic para leitura (ponto D) também ficam guardados nos EUA e podem ser tratados noutras regiões: a Anthropic não treina modelos com eles e apaga-os ao fim de cerca de 30 dias, mas o contrato público dela, como o do Railway, não prevê categorias especiais de dados.
 3. **A Oura limita nos seus termos o uso dos dados com AI e o seu armazenamento.** Não pedimos autorização à Oura. Se a Oura retirar o acesso, a sincronização da Oura pára. Os dados já guardados mantêm-se.
 
 ## Quanto tempo

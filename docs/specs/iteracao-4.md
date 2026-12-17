@@ -1,6 +1,6 @@
 # Spec: Iteração 4 — Dados reais e setup (parte de código)
 
-- Estado: Concluída em código (16/12/2026), sem commit; falta o setup presencial (#1, #36)
+- Estado: Concluída em código (commit d8f2074, 17/12/2026); falta o setup presencial (#1, #36)
 - Data: 2026-12-15
 - Issues: #30 [D1], #31 [INF-7], #32 [INF-8], #33 [SEC-1], #34 [E6], #35 [C6]. Fora desta spec: #1 [Q-1] (perguntas) e #36 [SETUP-1] (setup presencial), que não são código.
 - Fontes:

@@ -1,6 +1,6 @@
 # Spec: Iteração 1 — MVP: conversa e suplementos
 
-- Estado: Em execução
+- Estado: Concluída em código (commit ecf48a8, 14/12/2026); validação no iPhone com os Atalhos por fazer
 - Data: 2026-12-14
 - Issues: #8 [C1], #9 [C3], #10 [S1], #11 [S2], #12 [C4], #13 [S3], #14 [S4], #15 [C2], #16 [C5]
 - Fontes: ADR 0002 (ferramentas), ADR 0003 (suplementos com versões), ADR 0006 (contrato REST dos Atalhos), `docs/requisitos.md` (QR1–QR12), `docs/specs/iteracao-0.md` (o que já existe)

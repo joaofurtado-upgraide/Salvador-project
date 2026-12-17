@@ -1,6 +1,6 @@
 # Spec: Iteração 3 — RAG híbrido medido
 
-- Estado: Concluída em código (16/12/2026); ligar o RAG espera a decisão do João (ADR 0005, "Proposta")
+- Estado: Concluída em código (commit 9e69ad5, 16/12/2026); RAG ligado no staging com o driver `local` (decisão do João, 16/12/2026)
 - Data: 2026-12-15
 - Issues: #28 [RAG-2], #29 [RAG-1]
 - Fontes: ADR 0005 (secções "Opção E", "Opção F", "Desenho proposto para o passo 2", "Modelos de embeddings" e a atualização de 2026-12-14), `docs/requisitos.md` (QR3, QR5, QR9), `docs/specs/iteracao-2.md` (o que `search_archive` já faz)
