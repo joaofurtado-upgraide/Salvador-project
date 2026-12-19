@@ -71,6 +71,8 @@ describe("initialize", () => {
     expect(instr).toMatch(/diagnostiqu/i);
     expect(instr).toMatch(/arquivo/i);
     expect(instr).toMatch(/data e hora/i);
+    expect(instr).toContain("Permitir");
+    expect(instr).toContain("ficou gravado");
     expect(r.body.result.serverInfo.name).toBe("health-hub");
   });
 });
@@ -80,7 +82,11 @@ describe("tools/list", () => {
     const t = await ferramentas();
     const lm = t.find((x) => x.name === "list_metrics");
     const am = t.find((x) => x.name === "add_measurement");
-    expect(lm?.annotations).toMatchObject({ readOnlyHint: true, openWorldHint: false });
+    expect(lm?.annotations).toMatchObject({
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    });
     expect(am?.annotations).toMatchObject({
       readOnlyHint: false,
       destructiveHint: true,
@@ -99,9 +105,14 @@ describe("tools/list", () => {
       expect(f.annotations?.openWorldHint, `${f.name} openWorldHint`).toBe(false);
       if (WRITE_TOOLS.includes(f.name)) {
         expect(f.annotations?.readOnlyHint, `${f.name} é escrita`).not.toBe(true);
-        expect(f.annotations?.destructiveHint, `${f.name} é escrita`).toBe(true);
+        // ADR 0009 (1e): só o build_dossier (derivado regenerável) declara destructiveHint false.
+        expect(f.annotations?.destructiveHint, `${f.name} é escrita`).toBe(
+          f.name !== "build_dossier",
+        );
       } else {
         expect(f.annotations?.readOnlyHint, `${f.name} não está em WRITE_TOOLS`).toBe(true);
+        // ADR 0009 (1c): leituras declaram destructiveHint false.
+        expect(f.annotations?.destructiveHint, `${f.name} é leitura`).toBe(false);
       }
     }
     for (const nome of WRITE_TOOLS) expect(t.map((x) => x.name)).toContain(nome);

@@ -145,7 +145,7 @@ A decisão vem com cinco condições:
 2. **A lógica vive no servidor.** Regra de fonte, conversão de unidades, confirmação por documento e frase do dia ficam em código nosso, não em prompts nem no artefacto. As regras de resposta seguem com o conector (instruções do servidor MCP e descrições das ferramentas, ver ADR 0002).
 3. **Teste num iPhone nos primeiros dois dias**, porque o Félix testou em Android. Verificar: o conector aparece na app iOS; a voz em português de Portugal lê e escreve; a autorização de escrita aparece durante a voz; o artefacto abre na app e consegue chamar o conector.
 4. **Plano B para a demo:** o artefacto em modo demo, sem servidor (E7). Se o conector falhar a 24/12, a demo mostra os ecrãs e a conversa com dados fictícios.
-5. **Privacidade configurada no setup:** opção de treino de modelos desligada, bloqueio por Face ID, leitura em "Always allow" e escrita em "Always ask", escolhido de forma explícita em cada ferramenta de escrita. Deixar a escrita no nível por omissão não chega quando a conversa está em modo Auto (ADR 0002).
+5. **Privacidade configurada no setup:** opção de treino de modelos desligada, bloqueio por Face ID, leitura em "Always allow" e escrita em "Always ask" (exceto o `build_dossier`, ADR 0009), escolhido de forma explícita em cada ferramenta de escrita. Deixar a escrita no nível por omissão não chega quando a conversa está em modo Auto (ADR 0002).
 
 ## Consequências
 

@@ -16,6 +16,8 @@ export const buildDossierTool = defineWriteTool({
     "Só incluir a ligação num email se o utilizador a pediu. Responde com message_pt.",
   phase: "v1",
   idempotentHint: false,
+  // Só grava um derivado regenerável (derivados.dossier): pode ir para "Always allow" (ADR 0009, 1e).
+  destructiveHint: false,
   inputSchema: dossierInput,
   outputSchema: z.object({
     dossier_id: z.string(),

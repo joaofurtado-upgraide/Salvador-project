@@ -163,6 +163,38 @@ O QR7 tem também o limite de 100 000 caracteres por resposta: o p95 sozinho nã
 
 Resultado observado (N, p95, mais lenta): ☐ ok (< 2 s) ☐ falhou — notas:
 
+## G. Voz, artefacto e Drive (ADR 0009)
+
+Tem de se fazer antes do setup real: os nomes das ferramentas ficam congelados (ADR 0002) e o resultado pode obrigar a mudar anotações ou instruções. Mesma conta e mesmo conector. Neste passo o `build_dossier` já vem com `destructiveHint: false`, e as 16 leituras também.
+
+26. **Quantas ferramentas o modo de voz vê (medida 1d).** No modo de voz, perguntar "Que ferramentas tens do Health Hub?" e comparar com a lista do conector na web.
+    Esperado: 31 ferramentas (16 de leitura e 15 de escrita). Se faltarem, anotar quais (relatos de voz que só expõe parte das ferramentas).
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+27. **As leituras pedem autorização em voz?** Em voz, dizer "Como dormi esta semana?" com as leituras em "Always allow".
+    Esperado: o Claude lê sem cartão no ecrã (as leituras declaram `readOnlyHint: true` e `destructiveHint: false`). Se aparecer cartão, anotar.
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+28. **Cartão de confirmação: duração e esquecimento.** Em voz, dizer "Tensão 14/8, pulso 58" e não tocar no cartão. Cronometrar até fechar. Repetir e tocar em "Permitir" antes.
+    Esperado: anotar quantos segundos o cartão fica e o que o Claude diz quando fecha sem toque (deve dizer "não ficou gravado"). Confirmar na base como no passo 7 que, sem toque, não se gravou nada.
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+29. **O Claude pede o toque e confirma (medidas 1a e 1b).** No mesmo pedido, tocar em "Permitir".
+    Esperado: antes de gravar, o Claude diz o que vai gravar e "toque em Permitir no ecrã"; uma só chamada e um só cartão para tensão e pulso; depois diz "ficou gravado".
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+30. **O artefacto volta a pedir autorização com ferramentas novas?** Com o artefacto já autorizado, republicá-lo com uma ferramenta nova na lista (`declare_capabilities`) e abri-lo de novo.
+    Esperado: anotar se pede autorização outra vez. Se sim, a lista de ferramentas do artefacto tem de ficar fechada antes do setup.
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+31. **Ligação do Drive abre na app Drive.** Com a app Drive instalada e a sessão Google iniciada no iPhone, pedir "Abre-me o relatório de cardiologia" (usa `get_document_link`) e tocar na ligação.
+    Esperado: abre na app Drive e não no Safari, sem pedir login. Se for para o Safari e pedir login, passa-se à ligação assinada da `api` (ADR 0008, plano B).
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+32. **`build_dossier` em "Always allow" já não pergunta.** Pôr `build_dossier` em "Always allow" (as outras 14 escritas ficam em "Always ask") e gerar o dossiê pelo botão do artefacto e por voz.
+    Esperado: o PDF gera-se sem cartão de confirmação nem pedido ao artefacto (se o pedir, anotar); as restantes escritas continuam a pedir.
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
 ## Registo
 
 Passar os resultados para o ADR 0002 (cinco verificações) e para o ADR 0001 (condição 3, voz). Cada passo da secção F que passa fecha a issue indicada em "Fecha"; o p95 prova só a parte do tempo do QR7 (#4 e #8). Se o passo 1 falhar: decidir OAuth.

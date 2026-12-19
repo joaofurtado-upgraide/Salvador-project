@@ -1,5 +1,7 @@
 // Registo de ferramentas: única forma de declarar uma ferramenta MCP (QR2).
-// Leitura => readOnlyHint true. Escrita => readOnlyHint false e destructiveHint true.
+// Leitura => readOnlyHint true e destructiveHint false (ADR 0009, medida 1c).
+// Escrita => readOnlyHint false e destructiveHint true, salvo `destructiveHint: false` explícito
+// (só o build_dossier: grava um derivado regenerável, ADR 0009, medida 1e).
 import type {
   McpServer,
   StandardSchemaWithJSON,
@@ -60,6 +62,8 @@ interface ToolDefBase<I extends z.ZodType, O extends z.ZodType> {
 export type ReadToolDef<I extends z.ZodType, O extends z.ZodType> = ToolDefBase<I, O>;
 export type WriteToolDef<I extends z.ZodType, O extends z.ZodType> = ToolDefBase<I, O> & {
   idempotentHint: boolean;
+  /** Só para escritas que gravam um derivado regenerável (build_dossier). Omissão: true. */
+  destructiveHint?: boolean;
 };
 
 export interface DefinedTool {
@@ -143,7 +147,7 @@ function definir<I extends z.ZodType, O extends z.ZodType>(
 export function defineReadTool<I extends z.ZodType, O extends z.ZodType>(
   def: ReadToolDef<I, O>,
 ): DefinedTool {
-  return definir(def, { readOnlyHint: true, openWorldHint: false });
+  return definir(def, { readOnlyHint: true, destructiveHint: false, openWorldHint: false });
 }
 
 export function defineWriteTool<I extends z.ZodType, O extends z.ZodType>(
@@ -151,7 +155,7 @@ export function defineWriteTool<I extends z.ZodType, O extends z.ZodType>(
 ): DefinedTool {
   return definir(def, {
     readOnlyHint: false,
-    destructiveHint: true,
+    destructiveHint: def.destructiveHint ?? true,
     idempotentHint: def.idempotentHint,
     openWorldHint: false,
   });

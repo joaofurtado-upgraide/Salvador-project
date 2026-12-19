@@ -192,7 +192,7 @@ Regras comuns:
 | `get_document_link` | Abrir original | `id` | ligação do ficheiro no Drive partilhado (ADR 0008); plano B, sem Workspace: ligação `https` assinada e de curta duração para a nossa API, que desencripta e serve o ficheiro (ADR 0003 e 0007) | V1 |
 | `get_status` | Estado do sistema | nenhuma | estado das ligações Whoop e Oura (incluindo "a precisar de novo login"), última sincronização de cada marca, hora do último pedido dos Atalhos, documentos por ler ou pendentes (ADR 0004 e 0006) | V1 |
 
-**Escrita** — todas com `readOnlyHint: false` e `destructiveHint: true`. No Claude: "Always ask".
+**Escrita** — todas com `readOnlyHint: false` e `destructiveHint: true`, exceto o `build_dossier` (`destructiveHint: false`, ADR 0009). No Claude: "Always ask", exceto o `build_dossier`, em "Always allow".
 
 | Ferramenta | Título | Entrada | Repetir é seguro (`idempotentHint`) | Fase |
 |---|---|---|---|---|
@@ -218,7 +218,7 @@ Notas:
 - `upload_document` entra no mesmo caminho do `POST /v1/documents` (ADR 0006): mesmos tipos aceites, mesmo hash, mesma leitura em segundo plano (ADR 0005).
 - `log_intake` serve as respostas parciais por voz ("tomei todos menos o magnésio"), que o Atalho não cobre (ADR 0006). Chama a mesma função de domínio do `POST /v1/intake`.
 - A ligação de `get_document_link` e a de `build_dossier` valem poucos minutos e só para um ficheiro. Não são a chave do conector, que continua a nunca ir num URL.
-- `destructiveHint: true` em todas as escritas é uma escolha conservadora. Pela especificação, uma ferramenta que só acrescenta dados podia declarar `false` [14]. Declaramos `true` porque a regra do Claude é marcar assim tudo o que modifica dados [8], e porque no modo Auto uma ferramenta marcada como destrutiva continua a ser verificada mesmo que alguém a ponha em "Always allow" [6].
+- `destructiveHint: true` nas escritas é uma escolha conservadora (exceto o `build_dossier`, `false` desde o ADR 0009; as leituras declaram `destructiveHint: false`). Pela especificação, uma ferramenta que só acrescenta dados podia declarar `false` [14]. Declaramos `true` porque a regra do Claude é marcar assim tudo o que modifica dados [8], e porque no modo Auto uma ferramenta marcada como destrutiva continua a ser verificada mesmo que alguém a ponha em "Always allow" [6].
 - As escritas devolvem o que ficou gravado, para o Claude o repetir em voz.
 - `build_dossier` é o caminho da conversa: o servidor gera o PDF e devolve o identificador e uma ligação assinada. O artefacto também chama `build_dossier` (o botão "Dossiê" do ecrã Análises) e abre a ligação assinada; o PDF só se gera no servidor, sem template no artefacto (decisão de 16/12/2026, ADR 0007). `get_dossier_data` (leitura) fica para a conversa propor as secções antes de gerar.
 - Fica para depois: anular uma medição ditada por engano (`void_measurement`).
@@ -228,10 +228,10 @@ Notas:
 A política vive em dois sítios: as anotações, no servidor, e as permissões do conector, na conta dele. O servidor não consegue impor a segunda parte.
 
 1. **Servidor:** as anotações das tabelas acima. O Claude agrupa as ferramentas por tipo na página do conector.
-2. **Na web, uma vez** (Customize > Connectors > o conector > Tool permissions): pôr o grupo de leitura em "Always allow" e pôr cada ferramenta de escrita em "Always ask" [4] [6].
+2. **Na web, uma vez** (Customize > Connectors > o conector > Tool permissions): pôr o grupo de leitura em "Always allow", pôr cada ferramenta de escrita em "Always ask" [4] [6] e, desde o ADR 0009, só o `build_dossier` em "Always allow".
 3. **Escolher "Always ask" de forma explícita.** Deixar a escrita no nível por omissão não chega: com a conversa em modo Auto, o Claude pode usar a ferramenta sem perguntar, depois de uma verificação automática [5] [7]. Com "Always ask", pergunta em todos os modos [6].
 4. **No iPhone:** confirmar que as permissões aparecem iguais e deixar o modo da conversa em "Manually approve" (no "+" da caixa de mensagem) [5].
-5. **Regra para ele:** nos pedidos de escrita, tocar em "Allow once", nunca em "Always allow". Um "Always allow" dado na conversa ou no telemóvel anula o "Always ask" [6].
+5. **Regra para ele:** nos pedidos de escrita, tocar em "Allow once" (o rótulo real confirma-se no iPhone, passos 28 e 29 da secção G de `docs/validacao-iphone.md`), nunca em "Always allow". Um "Always allow" dado na conversa ou no telemóvel anula o "Always ask" [6].
 6. **Depois de cada alteração à lista de ferramentas:** rever a página de permissões. Ferramentas novas entram no nível por omissão.
 7. **Verificação:** o registo de auditoria do servidor mostra todas as escritas. Se o toque de confirmação se revelar frágil, o servidor pode pedir a confirmação ele próprio, com um formulário de elicitação, que o Claude já mostra na web e nas apps na revisão 2026-07-28 [9]. Não é preciso para a demo.
 
@@ -274,7 +274,7 @@ Se o ponto 1 falhar, passa-se à Opção B nesse dia.
 
 **Fica mais difícil, ou é risco assumido**
 
-- **A confirmação de escrita depende de definições na conta dele.** Um "Always allow" dado por engano, ou o modo Auto com a escrita no nível por omissão, tiram o toque de confirmação. Mitigação: "Always ask" explícito, verificação no setup, registo de auditoria.
+- **A confirmação de escrita (todas menos o `build_dossier`, ADR 0009) depende de definições na conta dele.** Um "Always allow" dado por engano, ou o modo Auto com a escrita no nível por omissão, tiram o toque de confirmação. Mitigação: "Always ask" explícito, verificação no setup, registo de auditoria.
 - **Chave de longa duração.** Sem expiração; a rotação exige a conta dele na web e repor as permissões.
 - **A chave fixa pode não estar disponível, ou portar-se de outra forma, na conta ou na app dele.** Só o teste do primeiro dia responde. O plano B é a Opção B.
 - **SDK e protocolo recentes.** A linha 2.x tem menos de cinco meses e o Claude ainda fala as duas eras do protocolo. Mitigação: versões fixas, teste de contrato, registo da era de cada pedido.

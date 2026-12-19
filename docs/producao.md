@@ -86,7 +86,7 @@ Com a conta Claude do utilizador aberta na web.
 1. `pnpm --filter @health-hub/server key:new` imprime a chave e o hash.
 2. Na `api`, `MCP_API_KEY_SHA256` passa a ter os **dois** hashes, separados por vírgula (o servidor aceita os dois).
 3. No Claude, remover o conector "Health Hub" e voltar a adicioná-lo com a chave nova.
-4. Repor as permissões das ferramentas de escrita ("Always ask").
+4. Repor as permissões: leituras e `build_dossier` em "Always allow"; as outras 14 escritas em "Always ask" (ADR 0009).
 5. Confirmar que o conector responde.
 6. Tirar o hash antigo de `MCP_API_KEY_SHA256`.
 7. Guardar a chave nova no cofre. Apagar a antiga.

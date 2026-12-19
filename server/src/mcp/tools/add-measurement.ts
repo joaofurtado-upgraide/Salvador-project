@@ -17,6 +17,7 @@ export const addMeasurement = defineWriteTool({
     'Unidades: tensão em mmHg ou cmHg (se ele disser "14/8", enviar unit "cmHg" com 14 e 8: fica gravado 140/80 mmHg e o que foi dito), peso em kg, glicemia em mg/dL, temperatura em °C, ' +
     "frequência cardíaca em bpm. Se faltar measured_at (ISO 8601 com fuso), usa-se o momento atual. " +
     "Recusa duplicados feitos há menos de 10 minutos. " +
+    "Os valores do mesmo pedido vão numa só chamada, em values (tensão com pulso: pulse_bpm junto): uma confirmação só. " +
     "Responde com confirmation_pt: ler essa frase ao utilizador.",
   phase: "demo",
   idempotentHint: false,
