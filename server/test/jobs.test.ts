@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { lisbonDay } from "../src/domain/time.js";
 import { dueJobs, runJobs } from "../src/jobs.js";
 import { createMigratedDatabase, type TestDatabase } from "./helpers/db.js";
@@ -171,6 +171,112 @@ describe("runJobs", () => {
     expect(l).toHaveLength(1);
     expect(l[0]).toMatchObject({ status: "error", error_code: "pg_dump_failed" });
     expect(store.objects.size).toBe(0);
+  });
+
+  describe("batimento do jobs", () => {
+    const batimento = async () =>
+      (
+        await h.db.query<{ t: Date }>(
+          "select last_seen_at as t from sistema.client_heartbeat where client = 'jobs'",
+        )
+      ).rows[0]?.t;
+
+    it("grava o batimento em cada execução, mesmo sem nada para fazer", async () => {
+      const t1 = new Date("2026-03-10T00:00:00Z");
+      expect(await runJobs(h.db, t1)).toEqual([]);
+      expect((await batimento())?.toISOString()).toBe(t1.toISOString());
+      const t2 = new Date("2026-03-10T00:15:00Z");
+      await runJobs(h.db, t2);
+      expect((await batimento())?.toISOString()).toBe(t2.toISOString());
+      const n = await h.db.query("select 1 from sistema.client_heartbeat where client = 'jobs'");
+      expect(n.rowCount).toBe(1);
+    });
+
+    it("não enche o audit_log: sem linha 'ok' por batimento", async () => {
+      await runJobs(h.db, new Date("2026-03-10T01:00:00Z"));
+      await runJobs(h.db, new Date("2026-03-10T01:15:00Z"));
+      const r = await h.db.query(
+        "select 1 from sistema.audit_log where action = 'touch_jobs_heartbeat'",
+      );
+      expect(r.rowCount).toBe(0);
+    });
+
+    it("não mexe no batimento dos Atalhos", async () => {
+      await h.db.query(
+        `insert into sistema.client_heartbeat (client, last_seen_at) values ('shortcuts', '2026-03-09T10:00:00Z')
+         on conflict (client) do update set last_seen_at = excluded.last_seen_at`,
+      );
+      await runJobs(h.db, new Date("2026-03-10T00:30:00Z"));
+      const r = await h.db.query<{ t: Date }>(
+        "select last_seen_at as t from sistema.client_heartbeat where client = 'shortcuts'",
+      );
+      expect(r.rows[0]?.t.toISOString()).toBe("2026-03-09T10:00:00.000Z");
+    });
+
+    it("grava o batimento mesmo que um job falhe", async () => {
+      const store = new MemoryBackupStore();
+      const backup = { databaseUrl: tdb.ownerUrl, key: randomBytes(32), store, pg: pgFalso(true) };
+      const t = new Date("2026-03-11T03:30:00Z");
+      await expect(runJobs(h.db, t, { reader: null, backup })).rejects.toBeDefined();
+      expect((await batimento())?.toISOString()).toBe(t.toISOString());
+    });
+  });
+
+  describe("ping do backup (dead man's switch)", () => {
+    const URL_PING = "https://hc-ping.example/segredo";
+    const mk = (fetchFalso: typeof fetch, pg: PgTools, url: string | null = URL_PING) => ({
+      databaseUrl: tdb.ownerUrl,
+      key: randomBytes(32),
+      store: new MemoryBackupStore(),
+      pg,
+      ...(url ? { heartbeatUrl: url } : {}),
+      fetch: fetchFalso,
+    });
+
+    it("backup bem-sucedido chama o URL uma vez, sem corpo nem parâmetros", async () => {
+      const f = vi.fn(async () => new Response(null, { status: 200 }));
+      await runJobs(h.db, new Date("2026-03-12T03:30:00Z"), {
+        reader: null,
+        backup: mk(f as unknown as typeof fetch, pgFalso(false)),
+      });
+      expect(f).toHaveBeenCalledTimes(1);
+      const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe(URL_PING);
+      expect(init.body).toBeUndefined();
+    });
+
+    it("backup que falha não chama o URL", async () => {
+      const f = vi.fn(async () => new Response(null, { status: 200 }));
+      await expect(
+        runJobs(h.db, new Date("2026-03-13T03:30:00Z"), {
+          reader: null,
+          backup: mk(f as unknown as typeof fetch, pgFalso(true)),
+        }),
+      ).rejects.toBeDefined();
+      expect(f).not.toHaveBeenCalled();
+    });
+
+    it("falha do ping não faz falhar o backup", async () => {
+      const f = vi.fn(async () => {
+        throw new Error("sem rede");
+      });
+      const r = await runJobs(h.db, new Date("2026-03-14T03:30:00Z"), {
+        reader: null,
+        backup: mk(f as unknown as typeof fetch, pgFalso(false)),
+      });
+      expect(r).toContainEqual({ job: "backup", result: "ok" });
+      const l = (await linhas("backup")).filter((x) => x.day === "2026-03-14");
+      expect(l[0]).toMatchObject({ status: "ok" });
+    });
+
+    it("sem URL configurado não chama nada", async () => {
+      const f = vi.fn(async () => new Response(null, { status: 200 }));
+      await runJobs(h.db, new Date("2026-03-15T03:30:00Z"), {
+        reader: null,
+        backup: mk(f as unknown as typeof fetch, pgFalso(false), null),
+      });
+      expect(f).not.toHaveBeenCalled();
+    });
   });
 
   it("close_day corre a sério: grava no_answer do dia anterior e regista ok", async () => {

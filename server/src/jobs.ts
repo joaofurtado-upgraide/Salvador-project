@@ -14,7 +14,7 @@ import {
   type InsightDeps,
 } from "./domain/insight/generate.js";
 import { DomainError } from "./domain/errors.js";
-import { hasOkJobRun, recordJobRun } from "./domain/jobs.js";
+import { hasOkJobRun, recordJobRun, touchJobsHeartbeat } from "./domain/jobs.js";
 import { abandonStuckReads } from "./domain/reading/claim.js";
 import { readPending, type ReaderDeps } from "./domain/reading/read-document.js";
 import { indexArchive } from "./domain/rag/index-archive.js";
@@ -27,6 +27,7 @@ import { priceFor } from "./llm/pricing.js";
 import { brandConfigured } from "./oauth/brands.js";
 import { assertBackupConfig, backupJobDeps } from "./ops/backup-config.js";
 import { runBackupNow, type BackupDeps } from "./ops/backup.js";
+import { pingBackupHeartbeat } from "./ops/backup-ping.js";
 import { assertStoreConfig, createDriveInbox, createOriginalStore } from "./store/index.js";
 import { syncOuraWindow } from "./sync/oura-sync.js";
 import { syncWhoopWindow, type WhoopSyncDeps } from "./sync/whoop-sync.js";
@@ -34,11 +35,10 @@ import { errorCode, log } from "./log.js";
 
 // Uma leitura pode demorar até 8 min (timeout do LLM) e o cron é de 15 em 15: 14 min dão folga para
 // terminar uma leitura sem o processo ser morto a meio e sem sobrepor a execução seguinte.
-const TIMEOUT_GLOBAL_MS = 14 * 60 * 1000;
+export const TIMEOUT_GLOBAL_MS = 14 * 60 * 1000;
 // Só se reclamam documentos novos com pelo menos isto de orçamento: uma leitura pode demorar 8 min
 // e precisa de folga para gravar o resultado antes do limite global.
 const ORCAMENTO_MIN_LEITURA_MS = 9 * 60 * 1000;
-// A indexação do RAG pára quando falta menos do que isto: deixa folga para gravar e terminar.
 /**
  * O sync_wearables pára quando faltam menos de 10 minutos para o fim: os 9 do read_documents/drive_inbox
  * mais 1 de margem. Assim uma API de marca em baixo não os deixa em 'waiting' em todas as janelas.
@@ -46,6 +46,7 @@ const ORCAMENTO_MIN_LEITURA_MS = 9 * 60 * 1000;
 const FOLGA_SYNC_MS = 10 * 60 * 1000;
 /** Teto de cada espera (backoff ou Retry-After) dos clientes das marcas dentro do job. */
 const ESPERA_MAX_SYNC_MS = 30 * 1000;
+// A indexação do RAG pára quando falta menos do que isto: deixa folga para gravar e terminar.
 const FOLGA_INDEXACAO_MS = 2 * 60 * 1000;
 const JANELA_MIN = 15;
 
@@ -119,7 +120,12 @@ export interface JobDeps {
   backup?: BackupJobDeps | null;
 }
 
-export type BackupJobDeps = Omit<BackupDeps, "now">;
+export type BackupJobDeps = Omit<BackupDeps, "now"> & {
+  /** Dead man's switch: GET a este URL (segredo) depois de um backup bem-sucedido. */
+  heartbeatUrl?: string;
+  /** `fetch` do ping; omissão: o global. */
+  fetch?: typeof fetch;
+};
 
 export interface SyncJobDeps {
   config: Config;
@@ -159,6 +165,16 @@ async function skipNotConfigured(
   }
   log.info("job.finished", { job, result: "skipped", error_code: code });
   return { job, result: "skipped" };
+}
+
+/** A última execução registada da tarefa já é um `error` com este código? */
+async function ultimoErroIgual(db: Db, job: JobName, code: string): Promise<boolean> {
+  const r = await db.query<{ status: string; error_code: string | null }>(
+    `select status, error_code from sistema.job_run where job = $1
+      order by started_at desc, id desc limit 1`,
+    [job],
+  );
+  return r.rows[0]?.status === "error" && r.rows[0].error_code === code;
 }
 
 /** Resultado da sincronização de uma marca numa janela. */
@@ -276,7 +292,11 @@ async function runSyncWearables(
   }
   if (primeiroErro !== undefined) {
     // O código leva a marca ("oura:forbidden"): o operador vê qual falha (e se desliga OURA_ENABLED).
-    await registar("error", `${marcaComErro}:${errorCode(primeiroErro)}`);
+    const codigo = `${marcaComErro}:${errorCode(primeiroErro)}`;
+    // Um 401 persistente regista-se uma vez por mudança de estado, não em cada janela de 15 minutos.
+    if (!codigo.endsWith(":unauthorized") || !(await ultimoErroIgual(db, job, codigo))) {
+      await registar("error", codigo);
+    }
     throw primeiroErro;
   }
   if (saltadas === marcas.length || (saltadas > 0 && resultados.length === 0)) {
@@ -390,7 +410,8 @@ async function runBackupJob(
       ...(error_code ? { error_code } : {}),
     });
   try {
-    const r = await runBackupNow({ ...backup, now });
+    const { heartbeatUrl, fetch: fetchPing, ...backupDeps } = backup;
+    const r = await runBackupNow({ ...backupDeps, now });
     await registar("ok");
     log.info("job.finished", {
       job,
@@ -398,6 +419,8 @@ async function runBackupJob(
       size_bytes: r.size_bytes,
       duration_ms: r.duration_ms,
     });
+    // Só depois de tudo gravado; o ping nunca lança, por isso nunca falha o backup.
+    if (heartbeatUrl) await pingBackupHeartbeat(heartbeatUrl, fetchPing);
     return { job, result: "ok" };
   } catch (erro) {
     await registar("error", errorCode(erro));
@@ -598,6 +621,12 @@ export async function runJobs(
 ): Promise<JobOutcome[]> {
   const day = lisbonDay(now);
   const resultados: JobOutcome[] = [];
+  // Sinal de vida do cron: primeiro de tudo, mesmo sem nada devido. Se falhar, só se regista.
+  try {
+    await touchJobsHeartbeat(db, { channel: "job", now }, now);
+  } catch (erro) {
+    log.warn("jobs.heartbeat_failed", { error_code: errorCode(erro) });
+  }
   // Um job diário que falha não impede os outros nem o read_documents na mesma janela.
   let primeiroErro: unknown;
   // A sincronização corre primeiro: a frase do dia da mesma janela já usa os dados que ela traz.
@@ -701,7 +730,7 @@ export async function runJobs(
   return resultados;
 }
 
-async function main(inicio: number): Promise<void> {
+export async function runJobsOnce(inicio: number): Promise<void> {
   const config = loadConfig();
   // Em staging e production a configuração do armazenamento é obrigatória: falha já, não em silêncio.
   if (config.NODE_ENV === "staging" || config.NODE_ENV === "production") assertStoreConfig(config);
@@ -754,7 +783,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1);
   }, TIMEOUT_GLOBAL_MS);
   limite.unref();
-  main(Date.now())
+  runJobsOnce(Date.now())
     .then(() => closePool())
     .then(() => process.exit(0))
     .catch(async (erro: unknown) => {

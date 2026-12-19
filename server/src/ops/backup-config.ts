@@ -10,6 +10,8 @@ export interface BackupSettings {
   databaseUrl: string | undefined;
   key: Buffer;
   store: BackupStore;
+  /** BACKUP_PG_DUMP_PATH: caminho do `pg_dump`, se não estiver no PATH. */
+  pgDumpPath?: string;
 }
 
 /** null = backups por configurar. A coerência (tudo ou nada, chaves distintas) já é validada em loadConfig. */
@@ -17,6 +19,7 @@ export function backupSettings(config: Config): BackupSettings | null {
   if (BACKUP_RESTORE_VARS.every((v) => config[v] === undefined)) return null;
   return {
     databaseUrl: config.BACKUP_DATABASE_URL,
+    ...(config.BACKUP_PG_DUMP_PATH ? { pgDumpPath: config.BACKUP_PG_DUMP_PATH } : {}),
     key: parseBackupKey(config.BACKUP_ENCRYPTION_KEY),
     store: new S3BackupStore({
       endpoint: config.BACKUP_S3_ENDPOINT!,
@@ -40,10 +43,20 @@ export function assertBackupConfig(config: Config): void {
 }
 
 /** Dependências do job de backup; null se faltar a configuração (inclui `BACKUP_DATABASE_URL`). */
-export function backupJobDeps(
-  config: Config,
-): { databaseUrl: string; key: Buffer; store: BackupStore } | null {
+export function backupJobDeps(config: Config): {
+  databaseUrl: string;
+  key: Buffer;
+  store: BackupStore;
+  pgDumpPath?: string;
+  heartbeatUrl?: string;
+} | null {
   const s = backupSettings(config);
   if (!s || s.databaseUrl === undefined) return null;
-  return { databaseUrl: s.databaseUrl, key: s.key, store: s.store };
+  return {
+    databaseUrl: s.databaseUrl,
+    key: s.key,
+    store: s.store,
+    ...(s.pgDumpPath ? { pgDumpPath: s.pgDumpPath } : {}),
+    ...(config.BACKUP_HEARTBEAT_URL ? { heartbeatUrl: config.BACKUP_HEARTBEAT_URL } : {}),
+  };
 }

@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { runWrite } from "../audit.js";
 import { DomainError } from "../errors.js";
+import { log } from "../../log.js";
 import type { Db, Queryable } from "../../db/db.js";
 import { agora, type Ctx } from "../types.js";
 import { collectDossierData, dossierInput, type DossierSection } from "./data.js";
@@ -135,9 +136,22 @@ export async function readDossierByToken(
   if (!linkKey) return null;
   const id = verifyDossierToken(linkKey, token, now);
   if (!id) return null;
-  const r = await q.query<{ pdf: Buffer; language: DossierLanguage; to_day: string }>(
-    "select pdf, language, to_char(to_day, 'YYYY-MM-DD') as to_day from derivados.dossier where id = $1",
+  const r = await q.query<{
+    pdf: Buffer;
+    sha256: string;
+    language: DossierLanguage;
+    to_day: string;
+  }>(
+    `select pdf, sha256, language, to_char(to_day, 'YYYY-MM-DD') as to_day
+       from derivados.dossier where id = $1`,
     [id],
   );
-  return r.rows[0] ?? null;
+  const linha = r.rows[0];
+  if (!linha) return null;
+  // Integridade: o PDF servido tem de ser o que foi gravado. Registo só com o resultado, sem dados.
+  if (createHash("sha256").update(linha.pdf).digest("hex") !== linha.sha256) {
+    log.error("dossier.integrity_failed", { result: "sha256_mismatch" });
+    return null;
+  }
+  return { pdf: linha.pdf, language: linha.language, to_day: linha.to_day };
 }

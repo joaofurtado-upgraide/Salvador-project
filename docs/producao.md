@@ -21,20 +21,33 @@ Produção leva **dados reais**. Só se liga depois do setup com o utilizador fi
 
 O Railway descontinuou o Config as Code. Os ficheiros `railway/api.json` e `railway/jobs.json` **deixam de ser lidos a 01/01/2027**, e mesmo antes disso o que definem vale só para o deploy em que são lidos, sem ficar guardado no serviço (ADR 0003, "Verificação de operação no Railway"). Depois dessa data os deploys não falham: passam a valer só as definições guardadas. Um `jobs` sem cron guardado corre uma vez no deploy e não volta a correr, sem erro.
 
-Por isso, em cada serviço, em **Settings**, o João grava à mão:
+A `api` e o `jobs` usam **a mesma imagem**, construída por `railway/app.Dockerfile`, e o `CMD` da imagem é `node dist/start.js`. A variável `HH_SERVICE` escolhe o que corre. Por isso o comportamento de cada serviço depende só da imagem e das variáveis; o que só se define na interface fica na tabela abaixo.
+
+#### Definições a gravar na interface
+
+Em cada serviço, em **Settings**, o João grava à mão:
 
 | Definição | `api` | `jobs` |
 |---|---|---|
-| Builder | Railpack | Dockerfile, com o caminho `railway/jobs.Dockerfile` |
-| Comandos de build e de arranque | `RAILPACK_BUILD_CMD` e `RAILPACK_START_CMD` (variáveis, como no staging) | Nenhum: vale o `CMD` do Dockerfile |
+| Builder | Dockerfile | Dockerfile |
+| Caminho do Dockerfile | `railway/app.Dockerfile` | `railway/app.Dockerfile` |
+| Comando de arranque (Custom Start Command) | **Vazio.** Vale o `CMD` da imagem | **Vazio.** Vale o `CMD` da imagem |
 | Cron Schedule | Vazio | `*/15 * * * *` |
-| Política de reinício | Em falha, até 5 tentativas | Nunca |
+| Política de reinício | `ON_FAILURE`, 5 tentativas | `NEVER` |
 | Healthcheck | `/health`, 60 segundos | Nenhum |
 | Serverless ("App Sleeping") | Desligado | Não se aplica |
+| `HH_SERVICE` (variável) | `api` | `jobs` |
 
-Se o campo do caminho do Dockerfile não existir na interface, a alternativa documentada é a variável `RAILWAY_DOCKERFILE_PATH` no serviço `jobs` (o exemplo da documentação para um ficheiro noutra pasta leva barra inicial: `/build/Dockerfile`).
+Notas:
 
-Como confirmar: na página de detalhe de um deploy, as definições que vieram de um ficheiro têm um ícone de ficheiro. Depois de gravadas no serviço, um deploy **sem** `railway.json` na raiz tem de mostrar o mesmo cron e o mesmo builder, sem esse ícone.
+- **Sem comando de arranque na interface.** Um comando gravado no serviço (ou `RAILPACK_START_CMD`, `RAILPACK_BUILD_CMD`) tem prioridade sobre o `CMD` da imagem e voltaria a arrancar a cadeia antiga. Na `api` do staging há que apagar essas duas variáveis.
+- **`HH_SERVICE` antes do primeiro deploy** com esta imagem, em cada serviço. Sem ela, ou com um valor que não seja `api` ou `jobs`, o contentor sai com código 1 e diz que variável falta.
+- **A `api` migra no arranque, em todos os ambientes.** `HH_SERVICE=api` corre, por esta ordem, as migrações (`MIGRATION_DATABASE_URL`), a palavra-passe do papel `hh_app` (`APP_DB_PASSWORD`), o seed só se `NODE_ENV=staging`, e a API no mesmo processo. Por isso `MIGRATION_DATABASE_URL` e `APP_DB_PASSWORD` são **obrigatórias na `api` em todos os ambientes** (sem elas o arranque falha com a variável em falta). Acaba o `preDeployCommand`.
+- **O `jobs` corre uma vez e sai.** Com `HH_SERVICE=jobs` o contentor corre os jobs devidos e termina (código 0, ou 1 em erro); o cron volta a chamá-lo de 15 em 15 minutos.
+- **Arranques sobrepostos.** Dois arranques da `api` ao mesmo tempo (por exemplo um deploy a meio de um reinício) podem fazer o seed falhar uma vez por concorrência; a política de reinício resolve-o. No primeiro deploy numa base vazia do staging, confirmar que o healthcheck de 60 s cobre o primeiro seed.
+- Se o campo do caminho do Dockerfile não existir na interface, a alternativa documentada é a variável `RAILWAY_DOCKERFILE_PATH` (o exemplo da documentação para um ficheiro noutra pasta leva barra inicial: `/railway/app.Dockerfile`).
+
+Como confirmar: na página de detalhe de um deploy, as definições que vieram de um ficheiro têm um ícone de ficheiro. Depois de gravadas no serviço, um deploy **sem** `railway.json` na raiz tem de mostrar o mesmo cron e o mesmo builder, sem esse ícone. O cron confirma-se pelo `jobs_heartbeat` do `get_status` (batimento de cada execução; `stale` com mais de 35 minutos).
 
 Passar para o Infrastructure as Code (`.railway/railway.ts`) é uma proposta por decidir (ADR 0003).
 
@@ -50,10 +63,11 @@ Igual ao staging (tabela em `docs/staging.md`, secção 3), com estas diferença
 | `OURA_CLIENT_ID`, `OURA_CLIENT_SECRET`, `OURA_REDIRECT_URI` | sim | sim | Só em produção. |
 | `TOKEN_ENCRYPTION_KEY` | sim | sim | 32 bytes em base64. |
 | `DOSSIER_LINK_KEY` | sim | não | Chave HMAC (mínimo 32 caracteres) das ligações do dossiê para o médico, válidas 15 minutos. Sem ela, `build_dossier` recusa e `GET /v1/dossier/:token` dá 404. |
-| `BACKUP_DATABASE_URL` | não | **sim** | Ligação do dono do esquema (referência ao Postgres): o `pg_dump` precisa de ler tudo. |
-| `BACKUP_ENCRYPTION_KEY` | não | **sim** | 32 bytes em base64, **diferente** de `TOKEN_ENCRYPTION_KEY` (o arranque falha se forem iguais). |
-| `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | não | **sim** | Referências ao bucket `backups`, **nunca** ao dos originais. |
+| `BACKUP_DATABASE_URL` | **sim** (para o `ops:backup` por SSH) | **sim** | Ligação do dono do esquema (referência ao Postgres): o `pg_dump` precisa de ler tudo. Só o backup a lê. |
+| `BACKUP_ENCRYPTION_KEY` | **sim** (para `ops:backup` e `ops:restore` por SSH) | **sim** | 32 bytes em base64, **diferente** de `TOKEN_ENCRYPTION_KEY` (o arranque falha se forem iguais). |
+| `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | **sim** (para `ops:backup` e `ops:restore` por SSH) | **sim** | Referências ao bucket `backups`, **nunca** ao dos originais. |
 | `BACKUP_PG_DUMP_PATH` | não | opcional | Caminho do `pg_dump`, se não estiver no `PATH`. |
+| `BACKUP_HEARTBEAT_URL` | não | opcional | Dead man's switch: URL **https** (é um segredo, nunca vai para o log) chamado com um `GET` sem corpo nem parâmetros, timeout de 10 s, depois de cada backup bem-sucedido. Se o ping falhar, fica só um aviso no log e o backup não falha. Sem a variável, não faz nada. Usar um serviço que avise quando o ping deixa de chegar (36 horas). Fora do conjunto `BACKUP_*` das regras abaixo. |
 
 Regras dos backups no arranque:
 
@@ -98,13 +112,13 @@ Cada backup é cifrado com a chave que estava ativa quando foi feito. Não há r
 
 1. Gerar uma chave nova (`openssl rand -base64 32`), diferente da `TOKEN_ENCRYPTION_KEY`.
 2. **Guardar a chave antiga no cofre, com o intervalo de datas a que corresponde.** Sem ela, os backups antigos não abrem. Guardar até o último backup feito com ela sair da retenção (até 12 meses, por causa dos mensais).
-3. Trocar a variável no `jobs`.
+3. Trocar a variável no `jobs` e na `api`.
 4. No dia seguinte, confirmar que o job `backup` ficou `ok` e fazer um restauro de ensaio (secção 5) com a chave nova.
 5. Para restaurar um backup antigo, pôr a chave antiga no ambiente de quem corre o `ops:restore` (só aí).
 
 ### Chaves do bucket de backups
 
-Criar uma chave de acesso nova no bucket `backups`, trocar as `BACKUP_S3_*` do `jobs`, confirmar o dia seguinte, apagar a antiga.
+Criar uma chave de acesso nova no bucket `backups`, trocar as `BACKUP_S3_*` do `jobs` e da `api`, confirmar o dia seguinte, apagar a antiga.
 
 Nunca registar nem partilhar nenhuma destas chaves.
 
@@ -126,15 +140,18 @@ Códigos de erro: `backup_db_unreachable`, `pg_tool_not_found`, `pg_dump_version
 
 O Postgres do Railway é o **18**. O `pg_dump` tem de ser da mesma versão principal ou mais recente. O código verifica antes de correr e falha com `pg_dump_version_too_old`, sem criar nada no bucket.
 
-Decisão (16/12/2026): o `jobs` é construído por **Dockerfile**, `railway/jobs.Dockerfile`, escolhido em `railway/jobs.json` (`builder: DOCKERFILE`, `dockerfilePath`).
+Decisão (16/12/2026, alargada a 19/12/2026): o `jobs` e a `api` usam a mesma imagem, construída por **Dockerfile**, `railway/app.Dockerfile` (builder e caminho gravados em cada serviço, secção 1). O `pg_dump` 18 está por isso na `api` e no `jobs`.
 
 - Porquê não o Railpack: `RAILPACK_DEPLOY_APT_PACKAGES=postgresql-client-18` só instala do repositório Debian da imagem, que não tem a 18. A documentação do Railpack não tem forma de juntar o repositório oficial do PostgreSQL (PGDG).
-- A imagem parte de `node:24-bookworm-slim` fixada por digest, junta o PGDG com `postgresql-common` (`apt.postgresql.org.sh`) e instala `postgresql-client-18` numa versão fixa (`18.7-1.pgdg12+5`).
-- Corre `pnpm install --frozen-lockfile` (com `ONNXRUNTIME_NODE_INSTALL=skip`), compila o servidor e arranca com `node dist/jobs.js` (o equivalente a `start:jobs`).
-- **Verificado a 16/12/2026** com `docker build -f railway/jobs.Dockerfile .`: a imagem constrói e `pg_dump --version` e `pg_restore --version` dizem `18.7`. Sem as variáveis, o `jobs` recusa arrancar em `production`, como esperado. Ainda não houve deploy no Railway.
+- A imagem parte de `node:24-bookworm-slim` fixada por digest, junta o PGDG com `postgresql-common` (`apt.postgresql.org.sh`) e o arquivo do PGDG (`apt-archive.postgresql.org`) como segunda fonte, e instala `postgresql-client-18` numa versão fixa (`18.7-1.pgdg12+5`).
+- Corre `pnpm install --frozen-lockfile` (com `ONNXRUNTIME_NODE_INSTALL=skip`), compila o servidor e arranca com `node dist/start.js`, que escolhe o serviço por `HH_SERVICE`.
+- **Verificado a 16/12/2026** com um `docker build` (então do `jobs.Dockerfile`, hoje o `app.Dockerfile`): a imagem constrói e `pg_dump --version` e `pg_restore --version` dizem `18.7`. Sem as variáveis, o `jobs` recusa arrancar em `production`, como esperado. Ainda não houve deploy no Railway da imagem única.
+- **Verificada a 19/12/2026 a imagem única** (`railway/app.Dockerfile`): `docker build -f railway/app.Dockerfile -t hh-app:check .`; `docker run --rm --entrypoint sh hh-app:check -c 'pg_dump --version; pg_restore --version'` dá `18.7 (Debian 18.7-1.pgdg12+5)` nos dois; o `WORKDIR` é `/app/server`.
+- Sem `HH_SERVICE`, `docker run --rm hh-app:check` sai com código 1 e a mensagem "Falta a variável de ambiente HH_SERVICE".
+- O PDF do dossiê gera-se dentro da imagem: chamar `renderDossierPdf` de `/app/server/dist/domain/dossier/pdf.js` com um `DossierData` mínimo deu um ficheiro `%PDF-` de 18 453 bytes.
 - Manutenção: para atualizar o digest da base ou a versão do cliente, `docker pull node:24-bookworm-slim` e `apt-cache madison postgresql-client-18` dentro da imagem.
-- **A versão fixa vai sair do repositório.** O `apt.postgresql.org` guarda só as 3 versões mais recentes de cada pacote (a 17/12/2026: `18.7-1.pgdg12+5`, `18.7-1.pgdg12+2` e `18.6-1.pgdg12+2`). Ao terceiro pacote novo, seja uma versão menor ou uma reconstrução, a nossa sai e o build falha com "Version '18.7-1.pgdg12+5' for 'postgresql-client-18' was not found". Enquanto a Proposta 3 do ADR 0003 (juntar `apt-archive.postgresql.org`, que guarda todas as versões) não for aceite, a correção é subir o número para uma versão que o `apt-cache madison` mostre.
-- O serviço `jobs` deixa de usar `RAILPACK_BUILD_CMD` e `RAILPACK_START_CMD`.
+- **A versão fixa sai do repositório principal.** O `apt.postgresql.org` guarda só as 3 versões mais recentes de cada pacote (a 17/12/2026: `18.7-1.pgdg12+5`, `18.7-1.pgdg12+2` e `18.6-1.pgdg12+2`). Por isso o Dockerfile junta também o arquivo (`apt-archive.postgresql.org`, que guarda todas as versões, decisão D3), e a versão fixa continua a instalar-se depois de sair do principal. O custo é uns 6 MB de índice a mais em cada build.
+- Nenhum serviço usa `RAILPACK_BUILD_CMD` nem `RAILPACK_START_CMD`.
 - Sem rede para o repositório PGDG, o build falha. `BACKUP_PG_DUMP_PATH` só serve para apontar para um binário noutro sítio.
 
 ## 5. Restauro
@@ -143,11 +160,11 @@ Um backup só conta depois de restaurado. Restaurar sempre para uma base **vazia
 
 1. Criar uma base vazia (um Postgres novo, ou uma base nova no mesmo servidor). Nunca por cima da de produção.
 2. Ter no ambiente: `BACKUP_ENCRYPTION_KEY` (a da data do backup) e `BACKUP_S3_*`. Precisa de rede até ao bucket e até à base de destino. O bucket só se acede pela rede pública (HTTPS), de qualquer lado. A base de produção não tem proxy TCP público: restaurar de dentro do Railway (ou para uma base à qual o terminal chegue).
-3. Ter `pg_restore` 18 (ou mais recente) no `PATH`. **Só a imagem do `jobs` o tem**, e o `jobs` é um serviço de cron: entre execuções não tem contentor onde entrar por SSH. A imagem da `api` (Railpack) não tem o `pg_restore`. Onde correr o restauro está por decidir (ADR 0003, Proposta 2); até lá, usa-se um serviço temporário com a imagem do `jobs` e um comando que não termina, apagado no fim.
+3. Ter `pg_restore` 18 (ou mais recente) no `PATH`. A imagem única traz-o, por isso o restauro corre dentro do contentor da `api`: `railway ssh --service api --environment <ambiente>`.
 4. Escolher a chave: `backups/AAAA/MM/DD.dump.enc` (listar o bucket).
 5. Correr:
-   `pnpm ops:restore --file backups/AAAA/MM/DD.dump.enc --target <DATABASE_URL da base vazia>`
-   (na imagem: `ops:restore:built`).
+   `pnpm ops:restore:built --file backups/AAAA/MM/DD.dump.enc --target <DATABASE_URL da base vazia>`
+   (por SSH na `api`, onde só há o código compilado).
 6. Antes do `pg_restore`, o comando cria o papel `hh_app` (`nologin`) no destino se não existir: o papel é global ao cluster e não vem no dump, e sem ele os GRANT falhariam. Precisa de uma ligação com permissão para criar papéis (`restore_role_failed` se não tiver). O comando descarrega, desencripta bloco a bloco (um byte alterado falha com `backup_decrypt_failed`) e corre `pg_restore --single-transaction --exit-on-error`. Se algo falhar, a base de destino fica vazia.
 7. Verificar: contar as linhas das tabelas e comparar com a produção. O teste automático (`server/test/ops/backup-restore.test.ts`) faz isto com o seed.
 8. Depois do restauro, `db:app-role:built` para dar palavra-passe ao papel `hh_app` (que o restauro criou sem palavra-passe) na base nova.
@@ -156,21 +173,21 @@ Um backup só conta depois de restaurado. Restaurar sempre para uma base **vazia
 ## 6. Lista de verificação antes do primeiro dado real
 
 **Pré-requisito, antes do setup: como correr os comandos de operador interativos**
-- Os comandos `oauth:connect:built` (interativo: pede que se cole o endereço de retorno), `sync:backfill:built`, `ops:backup:built` e `ops:restore:built` (e o `db:app-role:built`) têm de correr **dentro do contentor** do serviço, porque chegam à base pela rede privada. `railway run` corre localmente e não chega a `*.railway.internal`; a base não tem proxy TCP público. Não há forma de os encadear no arranque da `api` (o `oauth:connect` é interativo; os outros são de uma só vez, a pedido).
+- Os comandos `oauth:connect:built` (interativo: pede que se cole o endereço de retorno), `sync:backfill:built`, `ops:backup:built` e `ops:restore:built` têm de correr **dentro do contentor** do serviço, porque chegam à base pela rede privada. `railway run` corre localmente e não chega a `*.railway.internal`; a base não tem proxy TCP público. Não há forma de os encadear no arranque da `api` (o `oauth:connect` é interativo; os outros são de uma só vez, a pedido).
 - **Entra-se no contentor com `railway ssh`** (verificado a 17/12/2026, ADR 0003). A interface do Railway não tem terminal: só tem "Copy SSH Command" (clique direito no serviço), que copia o comando para a CLI.
   - [ ] O João regista uma chave SSH na conta do Railway: `railway ssh keys add` (escolhe uma chave de `~/.ssh`) ou `railway ssh keys github` (importa as do GitHub). `railway ssh keys` lista as registadas. Sem chave, o `railway ssh` não liga.
   - [ ] Entrar na `api`: `railway ssh --service api --environment <ambiente>`. Um comando só: `railway ssh --service api --environment <ambiente> -- <comando>`. Com terminal dos dois lados há PTY, por isso o `oauth:connect:built` funciona.
-  - [ ] Decidir onde correm o `ops:backup:built` e o `ops:restore:built` (ADR 0003, Proposta 2). Precisam do `pg_dump` e do `pg_restore` 18, que só a imagem do `jobs` tem, e o `jobs` não tem contentor em execução entre duas execuções do cron. O `oauth:connect:built`, o `sync:backfill:built` e o `db:app-role:built` correm na `api`.
+  - Todos os comandos de operador (`oauth:connect:built`, `sync:backfill:built`, `ops:backup:built`, `ops:restore:built`) correm na `api`: a imagem única traz o `pg_dump` e o `pg_restore` 18. O `db:app-role:built` já corre sozinho no arranque da `api`.
 - Para consultas SQL à mão há uma alternativa oficial que não expõe a base: `railway connect <serviço Postgres>` abre um `psql` local por um túnel SSH (usa a mesma chave); com `--tunnel-only` só abre o túnel. Atenção: os dados passam pela máquina de quem liga, por isso em produção só a pedido do João.
 - [ ] **CLI atualizada.** A versão local (5.27.2) não tem `railway cron`, `railway postgres` nem `railway config migrate`. O João atualiza-a (`railway upgrade`) antes do ensaio.
 - [ ] **Ensaio completo no staging**, na mesma forma que se vai usar em produção: entrar por `railway ssh`, correr `oauth:connect:built` (com as credenciais de uma app de developer da marca ou credenciais falsas, só para ver o fluxo e a mensagem de erro), `sync:backfill:built --brand <marca> --from AAAA-MM-DD`, `ops:backup:built` e o restauro de ensaio (secção 5, com `ops:restore:built`) para uma base vazia. No mesmo ensaio, tentar `railway ssh --service jobs` entre duas execuções, para ficar escrito se dá ou não. Se o ensaio não funcionar, o setup presencial (#36) não pode começar.
-- [ ] **Definições gravadas nos serviços até 31/12/2026** (secção 1, "Definições dos serviços"), no staging e em produção: cron do `jobs`, builder e caminho do Dockerfile, política de reinício, healthcheck e Serverless desligado. Confirmar com um deploy sem `railway.json` na raiz.
-- `NODE_ENV` tem de estar definido (`production`) em cada serviço **antes** do primeiro deploy: o Dockerfile do `jobs` já não o fixa.
+- [ ] **Definições gravadas nos serviços até 31/12/2026** (secção 1, "Definições a gravar na interface"), no staging e em produção: cron do `jobs`, builder e caminho do Dockerfile, política de reinício, healthcheck, Serverless desligado e `HH_SERVICE`. Confirmar com um deploy sem `railway.json` na raiz.
+- `NODE_ENV` tem de estar definido (`production`) em cada serviço **antes** do primeiro deploy: a imagem não fixa o `NODE_ENV`, por isso define-se nos dois serviços.
 
 **QR10, recuperabilidade**
 - [ ] Deploy do `jobs` com o Dockerfile (secção 4) e `pg_dump` 18 na imagem.
-- [ ] `BACKUP_*` definidas no `jobs`; o `jobs` arranca em `production`.
-- [ ] `pnpm ops:backup` corre e deixa um ficheiro em `backups/…`.
+- [ ] `BACKUP_*` definidas no `jobs` **e na `api`** (o `ops:backup:built` por SSH corre na `api` e precisa delas; a `BACKUP_DATABASE_URL` só a lê o backup); o `jobs` arranca em `production`. A `api` precisa de um redeploy para as ler.
+- [ ] `pnpm ops:backup:built` corre e deixa um ficheiro em `backups/…`.
 - [ ] Restauro de ensaio para uma base vazia, com contagens iguais (secção 5).
 - [ ] Um restauro com a chave errada falha e deixa a base vazia.
 - [ ] Backups nativos do Railway ligados (Pro): no separador Backups do Postgres estão as três agendas (diária, guardada 6 dias; semanal, 27 dias; mensal, 89 dias). Numa base criada antes da passagem a Pro vêm desligadas.
@@ -179,6 +196,7 @@ Um backup só conta depois de restaurado. Restaurar sempre para uma base **vazia
 - [ ] No dia seguinte, `sistema.job_run` tem o `backup` do dia em `ok`.
 - [ ] Chaves antigas e novas no cofre, com datas.
 - [ ] **Dead man's switch montado** (ADR 0003): um ping externo que avisa se o `backup` não deixar `ok` em 36 horas. A ausência de `ok` em `sistema.job_run` só se vê se alguém olhar.
+- [ ] `BACKUP_HEARTBEAT_URL` (https) definida no `jobs` com o URL do ping, e confirmado que o serviço externo recebe o ping depois do backup. Além disso, o `get_status` mostra `jobs_heartbeat` (batimento de cada execução do cron; `stale` com mais de 35 minutos): confirmar que fica `stale: false`.
 
 **QR3, nada de saúde em logs**
 - [ ] `LOG_LEVEL` não é `debug` em produção.
@@ -199,15 +217,13 @@ Um backup só conta depois de restaurado. Restaurar sempre para uma base **vazia
 
 ## 7. O que o staging ensinou
 
-- **Railpack.** Não lê o `startCommand` do `railway.json` se o caminho do ficheiro não estiver nas definições do serviço. Definir `RAILPACK_BUILD_CMD` e `RAILPACK_START_CMD` em cada serviço.
+- **Railpack.** Não lê o `startCommand` do `railway.json` se o caminho do ficheiro não estiver nas definições do serviço. Já não se usa: os dois serviços constroem pelo Dockerfile e arrancam pelo `CMD` da imagem (`HH_SERVICE`).
 - **Cron.** O `cronSchedule` do `jobs` só ficou aplicado com o ficheiro do serviço copiado para `railway.json` **na raiz** no momento do deploy. O `railway environment edit` não aplicou nada.
 - **Porquê (verificado a 17/12/2026).** O Railway lê sozinho um `railway.json` na raiz do que se envia, mas o caminho próprio é uma definição que os serviços novos já não podem usar: o Config as Code está descontinuado e acaba a 01/01/2027. O que o ficheiro define vale só para esse deploy. A solução duradoura é gravar tudo no serviço (secção 1, "Definições dos serviços"), e não copiar o ficheiro para a raiz.
 - **`onnxruntime-node`.** Define `ONNXRUNTIME_NODE_INSTALL=skip` nos dois serviços, senão o `postinstall` tenta descarregar binários CUDA e o build falha.
-- **Sem SSH.** Sem chave SSH registada na conta do Railway não há `railway ssh`, e `railway run` corre localmente (não chega a `*.railway.internal`). A interface não tem terminal. Duas formas de correr comandos de operador:
-  - encadeá-los no arranque da `api` (migrações e papel `hh_app`; em produção, sem o `seed`);
-  - ou o João registar uma chave SSH na conta (`railway ssh keys add`) e usar `railway ssh`, a pedido dele.
+- **Sem SSH.** Sem chave SSH registada na conta do Railway não há `railway ssh`, e `railway run` corre localmente (não chega a `*.railway.internal`). A interface não tem terminal. O João regista uma chave SSH na conta (`railway ssh keys add`) e usa `railway ssh --service api`, a pedido dele. As migrações e o papel `hh_app` já correm sozinhos no arranque da `api`; o resto dos comandos de operador corre por SSH.
 - **O `ops:restore` e o `ops:backup`** são comandos de operador: correm dentro de um contentor (ou num terminal que chegue à base), não por `railway run`.
-- **`NODE_ENV`** tem de ser definida à mão nos dois serviços, antes do deploy (a omissão é `development`). O Dockerfile do `jobs` não a fixa: sem ela o `jobs` corre em `development`.
+- **`NODE_ENV`** tem de ser definida à mão nos dois serviços, antes do deploy (a omissão é `development`). A imagem não fixa o `NODE_ENV`: define-se nos dois serviços, e sem ela o `jobs` corre em `development`.
 
 ## 8. Cópia dos originais para o R2: reavaliação
 

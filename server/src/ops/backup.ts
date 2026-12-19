@@ -23,6 +23,8 @@ export interface BackupDeps {
   key: Buffer;
   store: BackupStore;
   pg?: PgTools;
+  /** Caminho do `pg_dump` (BACKUP_PG_DUMP_PATH); omissão: no PATH. */
+  pgDumpPath?: string | undefined;
   now?: Date;
   /** Pasta dos ficheiros temporários (só texto cifrado); omissão: a temporária do sistema. */
   tmpDir?: string;
@@ -73,7 +75,7 @@ export async function assertDumpVersion(tools: PgTools, url: string): Promise<vo
 
 export async function runBackupNow(deps: BackupDeps): Promise<BackupResult> {
   const inicio = Date.now();
-  const tools = deps.pg ?? createPgTools();
+  const tools = deps.pg ?? createPgTools(deps.pgDumpPath ? { dumpPath: deps.pgDumpPath } : {});
   await assertDumpVersion(tools, deps.databaseUrl);
   const dia = lisbonDay(deps.now ?? new Date());
   const key = backupKey(dia);

@@ -1,6 +1,6 @@
 # Staging no Railway
 
-Guia para o João criar o staging. O repositório traz o código e a configuração (`railway/api.json`, `railway/jobs.json`); o deploy e as variáveis fazem-se à mão, a pedido do João.
+Guia para o João criar o staging. O repositório traz o código e a imagem (`railway/app.Dockerfile`, comum à `api` e ao `jobs`); o deploy, as definições dos serviços e as variáveis fazem-se à mão, a pedido do João. Os `railway/api.json` e `railway/jobs.json` ainda existem só até a migração do staging ser verificada (ver "Migração do staging para a imagem única").
 
 > **`railway up` e `railway variables set` só se correm a pedido explícito do João.** Os agentes nunca os correm. Tudo o que está aqui é feito pelo João na interface do Railway (ou com a CLI, por ele).
 
@@ -17,36 +17,56 @@ O staging existe e está no ar, com dados gerados e o RAG ligado (decisão do Jo
   - `jobs`, com o cron de 15 em 15 minutos.
 - Bucket `originais` (ams), ligado à `api` e ao `jobs` por referências.
 - A `api` e o `jobs` têm cada um o seu volume em `/data`, e `EMBEDDINGS_CACHE_DIR=/data/models`.
-- A cadeia de arranque da `api` no staging real já leva `--anchor 2026-12-16` no `seed:staging:built` (mitigação do João, definida na interface). Com o seed idempotente por (seed, versão) já não é necessária, mas pode ficar.
+- No staging real a `api` ainda arranca pela cadeia do `RAILPACK_START_CMD` (`db:migrate:built`, `db:app-role:built`, `seed:staging:built --anchor 2026-12-16`, `start:api`). **Deixa de existir com a migração para a imagem única** (ver abaixo): o arranque passa a ser o `node dist/start.js` da imagem, com a âncora do seed fixa no código (`2026-12-16`).
 - Commit no ar: `9e69ad5` (iteração 3). Ainda sem `ANTHROPIC_API_KEY`: o João define-a na `api` e no `jobs` pela interface.
 - A chave do conector e o token dos Atalhos foram entregues ao João fora do repositório. Só os hashes estão no Railway.
 
 ### O que o primeiro deploy ensinou
 
 1. **O Railpack não lê o `startCommand` do `railway.json`** quando o caminho do ficheiro não está nas definições do serviço. Há duas formas de o resolver:
-   - definir `RAILPACK_BUILD_CMD` e `RAILPACK_START_CMD` em cada serviço (só vale para a `api`; o `jobs` passou a usar o Dockerfile, ver abaixo);
+   - definir `RAILPACK_BUILD_CMD` e `RAILPACK_START_CMD` em cada serviço (é o que a `api` usa hoje; deixa de valer com a imagem única);
    - fazer o `railway up` com o ficheiro do serviço copiado para `railway.json` na raiz.
 
    O `cronSchedule` do `jobs` só ficou aplicado com a segunda forma. O `railway environment edit` não aplicou nada: responde "No changes to apply".
 
    **Porquê, e o prazo (verificado a 17/12/2026, ADR 0003).** O Railway descontinuou o Config as Code. Lê sozinho um `railway.json` ou `railway.toml` na raiz do que se envia, mas os serviços novos já não podem indicar outro caminho, e **a 01/01/2027 deixa de ler estes ficheiros**. O que o ficheiro define vale só para o deploy em que é lido e não fica guardado no serviço. Depois dessa data os deploys não falham: o `jobs` fica sem cron, corre uma vez e não volta a correr. **Até 31/12/2026**, gravar nas definições de cada serviço o cron, o builder, o caminho do Dockerfile, a política de reinício, o healthcheck e o Serverless desligado (tabela em `docs/producao.md`, secção 1), e confirmar com um deploy sem `railway.json` na raiz. Não há variável `RAILWAY_CONFIG_FILE`.
 2. **O `onnxruntime-node`** (dependência do modelo local do RAG) tenta descarregar binários CUDA no `postinstall` e falha no build. Resolve-se com `ONNXRUNTIME_NODE_INSTALL=skip` nos dois serviços. Os binários de CPU já vêm no pacote.
-3. **Sem chave SSH registada na conta do Railway** não há `railway ssh` (regista-se com `railway ssh keys add` ou `railway ssh keys github`, pelo João; a CLI também o propõe na primeira vez). Por isso o arranque da `api` encadeia, nesta ordem: `db:migrate:built`, `db:app-role:built`, `seed:staging:built` e `start:api`. Os quatro são idempotentes: as migrações só aplicam as que faltam, o papel e o seed saem sem fazer nada se já estiver tudo feito. O seed é idempotente pelo par (seed, versão do gerador): com o mesmo par, sai com sucesso seja qual for a `--anchor` (a âncora só conta numa carga nova); outro seed ou outra versão do gerador recusa. O `RAILPACK_START_CMD` da `api` tem esta cadeia. Em produção, o `seed` sai da cadeia (aliás, recusa correr).
+3. **Sem chave SSH registada na conta do Railway** não há `railway ssh` (regista-se com `railway ssh keys add` ou `railway ssh keys github`, pelo João; a CLI também o propõe na primeira vez). Foi por isso que, no primeiro deploy, o arranque da `api` encadeava migrações, papel, seed e `start:api`. Hoje esses passos correm no `node dist/start.js` da imagem (`HH_SERVICE=api`), pela mesma ordem e todos idempotentes: as migrações só aplicam as que faltam, o papel e o seed saem sem fazer nada se já estiver tudo feito. O seed só corre com `NODE_ENV=staging` (em produção nem é chamado) e é idempotente pelo par (seed, versão do gerador): com o mesmo par, sai com sucesso seja qual for a âncora (só conta numa carga nova); outro seed ou outra versão do gerador não impede o arranque (fica um aviso).
 4. **O `index_archive` indexa o que existir na execução seguinte do cron.** Depois de um seed novo, a pesquisa responde `retrieval: "text"` até essa execução.
 
-> **O `jobs` usa o Dockerfile** (`railway/jobs.Dockerfile`, escolhido por `railway/jobs.json`) desde 16/12/2026, para trazer o `pg_dump` 18 do backup (`docs/producao.md`). Não tem `RAILPACK_BUILD_CMD` nem `RAILPACK_START_CMD`; o `ONNXRUNTIME_NODE_INSTALL=skip` já está no Dockerfile. O `railway/jobs.json` só escolhe o Dockerfile enquanto o Railway o ler (até 01/01/2027, ponto 1 acima). O caminho duradouro é gravar no serviço o builder Dockerfile e o caminho `railway/jobs.Dockerfile`, ou definir a variável `RAILWAY_DOCKERFILE_PATH` (pelo João), e gravar o Cron Schedule `*/15 * * * *` em Settings. Ainda **não foi feito deploy** com esta imagem no staging.
+> **Imagem única.** A `api` e o `jobs` passam a usar a mesma imagem (`railway/app.Dockerfile`, com o `pg_dump` 18 do backup, `docs/producao.md`) e o serviço escolhe o que corre pela variável `HH_SERVICE`. O `ONNXRUNTIME_NODE_INSTALL=skip` já está no Dockerfile. Ainda **não foi feito deploy** com esta imagem no staging: o procedimento está abaixo.
 
-### O que muda com o deploy da iteração 4 no staging
+### Migração do staging para a imagem única
 
-Antes do primeiro deploy (`railway up`, só a pedido do João):
+Prazo: **31/12/2026**. Só o João a faz, e o `railway up` só a pedido dele. A ordem importa: se o deploy for antes das definições, o comando gravado na interface (ou o `RAILPACK_START_CMD`) sobrepõe-se ao `CMD` da imagem.
 
-1. **`NODE_ENV`.** O Dockerfile do `jobs` já não fixa `NODE_ENV`: o valor vem sempre da variável do serviço. Confirmar na interface que o `jobs` **e** a `api` têm `NODE_ENV=staging` **antes** do deploy. Sem ele o `jobs` corre em `development` (e a `api` não valida o `Host`). Nunca `production` no staging: exigiria `BACKUP_*`.
-2. **`jobs` por Dockerfile.** Já descrito acima (builder, caminho do Dockerfile e cron gravados nas definições do serviço, sem `RAILPACK_*` herdados).
-3. **Migrações 0017 a 0021.** Correm sozinhas na cadeia de arranque da `api` (`db:migrate:built`). São compatíveis com a base do staging, que tem dados do seed. A 0017 apaga `sistema.oauth_token`, que nada usava. Entre a migração e o novo código, o `get_status` antigo pode falhar durante segundos.
-4. **Âncora do seed.** Ver o ponto 3 acima: com o seed idempotente, mudar o dia já não pára o arranque.
-5. **Artefacto.** `build_dossier` é uma ferramenta nova: depois de publicar o artefacto, repetir o `declare_capabilities` (senão o botão "Dossiê" responde `not_granted`; ver `artifact/README.md`). Se a lista de ferramentas do conector "Health Hub" mudou (31 ferramentas), o Claude no iPhone precisa de a recarregar.
-6. **Variáveis novas** (todas opcionais no staging, sem marcas ligadas nem backups): `DOSSIER_LINK_KEY` (só se se quiser testar o dossiê), `OURA_ENABLED`, `BACKUP_*`, credenciais das marcas.
-7. **Linhas antigas de `midday_sync`** no `get_status` do staging continuam a aparecer (histórico): o job foi substituído por `sync_wearables`. Não há nada a limpar.
+1. **Gravar as definições na interface**, em cada serviço (tabela "Definições a gravar na interface", `docs/producao.md`, secção 1):
+   - `api`: builder Dockerfile, caminho `railway/app.Dockerfile`, healthcheck `/health` com 60 s, reinício `ON_FAILURE` com 5 tentativas, Serverless desligado, **sem** comando de arranque;
+   - `jobs`: builder Dockerfile, caminho `railway/app.Dockerfile`, Cron Schedule `*/15 * * * *`, reinício `NEVER`, **sem** comando de arranque.
+   - Apagar da `api` as variáveis `RAILPACK_BUILD_CMD` e `RAILPACK_START_CMD` (a cadeia antiga). Confirmar que nenhum dos dois serviços tem comando de arranque gravado.
+   - Estas alterações ficam pendentes ("staged changes") no Railway: **não as aplicar com "Deploy"**, que voltaria a publicar o snapshot antigo (sem `railway/app.Dockerfile`: o build falha e a versão antiga fica no ar). Publicar o código novo (o deploy é feito pelo João).
+2. **Definir as variáveis**, antes do primeiro deploy com a imagem nova:
+   - `HH_SERVICE=api` na `api` e `HH_SERVICE=jobs` no `jobs`;
+   - `NODE_ENV=staging` nos dois (o `jobs` já não herda o valor do Dockerfile: sem ele corre em `development`; nunca `production` no staging, exigiria `BACKUP_*`);
+   - `MIGRATION_DATABASE_URL` e `APP_DB_PASSWORD` na `api` (obrigatórias em todos os ambientes, porque as migrações e o papel `hh_app` correm no arranque dela; no staging já existem);
+   - `DOSSIER_LINK_KEY` na `api` e `TOKEN_ENCRYPTION_KEY` nos dois serviços (só nomes aqui; valores gerados pelo João e nunca no repositório). Opcional: `BACKUP_HEARTBEAT_URL` no `jobs`.
+3. **Deploy sem `railway.json` na raiz** (`railway up`, a pedido do João). Neste deploy correm as migrações 0017 a 0022 no arranque da `api`. São compatíveis com a base do staging, que tem dados do seed; a 0017 apaga `sistema.oauth_token`, que nada usava. Entre a migração e o código novo, o `get_status` antigo pode falhar durante segundos.
+   - **Ordem entre serviços:** publicar primeiro a `api`; o `jobs` só depois de o `/health` responder. O staging está na 9e69ad5: se o `jobs` for publicado antes, o cron corre código da iteração 4 contra uma base sem as migrações 0017 a 0022 e falha até a `api` migrar.
+   - Um arranque sobreposto (a `api` velha ainda a terminar) pode fazer o seed falhar uma vez por concorrência; a política de reinício resolve-o.
+   - Confirmar que o healthcheck de 60 s cobre o primeiro seed numa base vazia (no staging atual já há dados, por isso o seed sai logo).
+4. **Verificar:**
+   - **Cron:** 15 minutos depois, o `get_status` mostra `jobs_heartbeat` com `stale: false` (fica `stale` com mais de 35 minutos). No detalhe do deploy do `jobs`, o cron e o builder aparecem sem o ícone de ficheiro.
+   - `/health` responde em `https://<PUBLIC_HOSTNAMES>/health` e a `api` não aparece como "Sleeping".
+   - `tools/list` no conector "Health Hub" devolve as 31 ferramentas.
+   - Um `ops:backup:built` por SSH (`railway ssh --service api --environment staging`) para um bucket de teste: exige as `BACKUP_*` definidas na `api` só nesse ensaio, por isso o bucket é o de teste e não o dos originais. `BACKUP_ENCRYPTION_KEY` e as cinco `BACKUP_S3_*` são tudo ou nada, e a `BACKUP_DATABASE_URL` é recusada sozinha: junta-se a elas e é igualmente necessária para o `ops:backup` (o `config.ts` recusa o arranque com o conjunto incompleto, linhas 156 a 159; `BACKUP_PG_DUMP_PATH` e `BACKUP_HEARTBEAT_URL` ficam de fora). A `api` só lê as variáveis novas depois de reiniciar ou de um redeploy: fazê-lo **antes** de entrar por SSH. A imagem da `api` já traz o `pg_dump` 18.
+5. **Só depois** de tudo verificado, apagar `railway/api.json` e `railway/jobs.json` (o João decide quando).
+
+Outros pontos do deploy:
+
+- **Artefacto.** `build_dossier` é uma ferramenta nova: depois de publicar o artefacto, repetir o `declare_capabilities` (senão o botão "Dossiê" responde `not_granted`; ver `artifact/README.md`). Se a lista de ferramentas do conector "Health Hub" mudou, o Claude no iPhone precisa de a recarregar.
+- **Variáveis opcionais no staging** (sem marcas ligadas nem backups): `OURA_ENABLED`, `BACKUP_*`, credenciais das marcas.
+- **Linhas antigas de `midday_sync`** no `get_status` do staging continuam a aparecer (histórico): o job foi substituído por `sync_wearables`. É esperado e não há nada a limpar.
+- **Âncora do seed.** Está fixa no código (`2026-12-16`); mudar o dia já não pára o arranque.
 
 ## 1. Criar o projeto
 
@@ -58,20 +78,19 @@ Antes do primeiro deploy (`railway up`, só a pedido do João):
 
 Criar dois serviços a partir deste repositório (ramo a decidir pelo João), ambos no ambiente `staging`:
 
-| Serviço | Ficheiro de configuração | O que faz |
+| Serviço | `HH_SERVICE` | O que faz |
 |---|---|---|
-| `api` | `/railway/api.json` | HTTP: `POST /mcp`, `/health`. No staging real as migrações correm no arranque (cadeia do `RAILPACK_START_CMD`); o `preDeployCommand` do ficheiro só vale com SSH. |
-| `jobs` | `/railway/jobs.json` | Cron `*/15 * * * *` (UTC). Decide pela hora de Lisboa o que corre. **Build por Dockerfile** (`railway/jobs.Dockerfile`, com o `pg_dump` 18): o `RAILPACK_*` já não vale para este serviço. |
+| `api` | `api` | HTTP: `POST /mcp`, `/health`. No arranque migra, aplica o papel `hh_app`, carrega o seed (só em `staging`) e serve a API. |
+| `jobs` | `jobs` | Cron `*/15 * * * *` (UTC). Corre uma vez e sai; decide pela hora de Lisboa o que corre. |
 
-Os dois ficheiros são só referência: o Config as Code do Railway está descontinuado, os serviços novos já não podem indicar o caminho de um ficheiro, e a 01/01/2027 os ficheiros deixam de ser lidos. Em cada serviço, em Settings, gravar à mão o que o ficheiro diz (tabela em `docs/producao.md`, secção 1, "Definições dos serviços").
+Os dois usam a mesma imagem (`railway/app.Dockerfile`, com o `pg_dump` 18). O Config as Code do Railway está descontinuado, os serviços novos já não podem indicar o caminho de um ficheiro, e a 01/01/2027 os `railway/*.json` deixam de ser lidos. Em cada serviço, em Settings, gravar à mão o que a tabela de `docs/producao.md` (secção 1, "Definições a gravar na interface") diz.
 
-Na `api`, confirmar que o **Serverless ("App Sleeping") está desligado** (`sleepApplication: false` já vem no ficheiro).
+Na `api`, confirmar que o **Serverless ("App Sleeping") está desligado**.
 
 ### Como arrancam
 
-- Build (Railpack, pnpm): `pnpm --filter @health-hub/server build` compila para `server/dist` (o Railpack já instala as dependências).
-- `start:api` e `start:jobs` correm `node dist/...` (JavaScript compilado, sem `tsx` em produção).
-- `preDeployCommand` da `api`: `db:migrate:built`, o equivalente a `db:migrate` mas sobre o `dist` (o `tsx` é só de desenvolvimento e pode não estar na imagem final). Usa `MIGRATION_DATABASE_URL`.
+- Build: Dockerfile `railway/app.Dockerfile` (instala com pnpm e compila `server/dist`).
+- O `CMD` da imagem é `node dist/start.js` (JavaScript compilado, sem `tsx`). `HH_SERVICE=api` migra (`MIGRATION_DATABASE_URL`), aplica o papel `hh_app` (`APP_DB_PASSWORD`), carrega o seed só com `NODE_ENV=staging` e arranca a API no mesmo processo. `HH_SERVICE=jobs` corre os jobs uma vez e sai. Sem `HH_SERVICE`, ou com outro valor, o contentor sai com código 1.
 - Localmente os scripts leem `.env` da raiz (`--env-file-if-exists=../.env`); no Railway esse ficheiro não existe e as variáveis vêm do serviço.
 
 ## 3. Variáveis (nomes; nunca valores neste repositório)
@@ -80,11 +99,12 @@ Definidas por serviço, na interface do Railway. Usar referências (`${{Postgres
 
 | Variável | `api` | `jobs` | Notas |
 |---|---|---|---|
-| `NODE_ENV` | `staging` | `staging` | **Tem de ser definida explicitamente nos dois serviços, antes do deploy** (também antes do deploy do Dockerfile do `jobs`, que já não a fixa). O valor por omissão é `development`, que desliga a verificação de `Host` e aceita `localhost`. |
+| `HH_SERVICE` | `api` | `jobs` | **Obrigatória em cada serviço, antes do primeiro deploy com a imagem única.** Sem ela, ou com outro valor, o contentor sai com código 1. |
+| `NODE_ENV` | `staging` | `staging` | **Tem de ser definida explicitamente nos dois serviços, antes do deploy** (o Dockerfile já não a fixa). O valor por omissão é `development`, que desliga a verificação de `Host` e aceita `localhost`. |
 | `LOG_LEVEL` | opcional | opcional | `info` por omissão. |
 | `DATABASE_URL` | sim | sim | Ligação como **`hh_app`** (sem permissões de dono), pela rede privada. |
-| `MIGRATION_DATABASE_URL` | sim | não | Ligação do dono do esquema. Só a `api` (migrações no `preDeployCommand`). |
-| `APP_DB_PASSWORD` | só ao correr `db:app-role` | não | Palavra-passe do papel `hh_app`. Pode ficar só no serviço de onde se corre o comando, ou ser retirada depois. |
+| `MIGRATION_DATABASE_URL` | **sim, em todos os ambientes** | não | Ligação do dono do esquema. Só a `api` (as migrações correm no arranque dela). Sem ela o arranque falha. |
+| `APP_DB_PASSWORD` | **sim, em todos os ambientes** | não | Palavra-passe do papel `hh_app`, aplicada no arranque da `api`. Sem ela o arranque falha. |
 | `MCP_API_KEY_SHA256` | sim | não | Hash da chave do conector (passo 5). Um segundo hash, separado por vírgula, serve para a rotação. |
 | `SHORTCUTS_TOKEN_SHA256` | sim | não | Hash do token dos Atalhos do iPhone (passo 5). Um segundo hash, separado por vírgula, serve para a rotação. Sem ele a `api` recusa arrancar em `staging`. |
 | `PUBLIC_HOSTNAMES` | sim | não | **O domínio Railway da `api`** (só o nome, sem `https://`), p. ex. o que aparece em Settings, Networking. Sem isto o servidor recusa arrancar em `staging`. |
@@ -109,7 +129,7 @@ Definidas por serviço, na interface do Railway. Usar referências (`${{Postgres
 | `OURA_CLIENT_ID`, `OURA_CLIENT_SECRET`, `OURA_REDIRECT_URI` | só em produção | só em produção | O mesmo para a Oura. |
 | `WHOOP_AUTH_URL`, `WHOOP_TOKEN_URL`, `WHOOP_API_URL`, `OURA_AUTH_URL`, `OURA_TOKEN_URL`, `OURA_API_URL` | opcional | opcional | URLs das marcas (omissão: os oficiais). Só se mudam nos testes, para servidores falsos; em `staging` e `production` têm de ser `https`. |
 | `OURA_ENABLED` | opcional | opcional | `true` por omissão. `false` desliga a Oura sem deploy (interruptor de emergência, ADR 0004). |
-| `BACKUP_DATABASE_URL`, `BACKUP_ENCRYPTION_KEY`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | não | opcional (todas ou nenhuma) | Backup diário cifrado das 03:30 (bucket S3 próprio, `pg_dump` 18 na imagem). Obrigatórias só em production. Ver `docs/producao.md`. |
+| `BACKUP_DATABASE_URL`, `BACKUP_ENCRYPTION_KEY`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | só para o `ops:backup` por SSH | opcional (todas ou nenhuma) | Backup diário cifrado das 03:30 (bucket S3 próprio, `pg_dump` 18 na imagem). A `api` precisa delas só para correr `ops:backup` e `ops:restore` por SSH. Obrigatórias só em production. Ver `docs/producao.md`. |
 | `TOKEN_ENCRYPTION_KEY` | com marcas | com marcas | 32 bytes em base64 (`openssl rand -base64 32`), a chave AES-256-GCM dos tokens OAuth. Obrigatória só quando há credenciais de alguma marca; sem marcas o servidor arranca sem ela. Rotação: ver abaixo. |
 
 ### Ligações à Whoop e à Oura: ligar e rodar a chave
@@ -134,11 +154,10 @@ Sincronização da Whoop e da Oura (D1): o job `sync_wearables` corre nas janela
 
 ## 4. Papel `hh_app` e migrações
 
-1. A `api` corre as migrações no primeiro deploy, mas o papel `hh_app` precisa de palavra-passe antes de a aplicação ligar. Ordem: definir `MIGRATION_DATABASE_URL` e `APP_DB_PASSWORD`; fazer um deploy da `api` (as migrações correm; a aplicação pode falhar o arranque por falta de `DATABASE_URL` válido); depois definir a palavra-passe do papel:
-   `pnpm --filter @health-hub/server db:app-role:built`, **dentro do contentor da `api`** (ver a nota abaixo).
+1. A `api` corre as migrações e aplica a palavra-passe do papel `hh_app` em cada arranque (`MIGRATION_DATABASE_URL` e `APP_DB_PASSWORD`, obrigatórias). Num ambiente novo: definir as duas; fazer o primeiro deploy da `api` (migra e aplica o papel; a aplicação pode falhar o arranque por falta de `DATABASE_URL` válido).
 2. Compor `DATABASE_URL` com o utilizador `hh_app` e essa palavra-passe, e fazer novo deploy.
 
-> **Onde correr os comandos de operador.** `railway run` executa **localmente** com as variáveis do serviço, por isso não chega a `*.railway.internal` (a base de dados não tem proxy TCP público, de propósito). Os comandos têm de correr **dentro do contentor** da `api`, com `railway ssh --service api --environment staging` (a pedido do João; exige uma chave SSH registada com `railway ssh keys add`) e, lá dentro, os scripts `:built` (`node dist/...`), porque o `tsx` pode não estar na imagem. Scripts disponíveis: `db:migrate:built`, `db:app-role:built`, `seed:staging:built` e `seed:export:built`. A interface do Railway não tem terminal no serviço: só "Copy SSH Command", que usa a mesma CLI e a mesma chave. O `ops:backup:built` e o `ops:restore:built` não correm na `api`, que não tem o `pg_dump` 18 (ver `docs/producao.md`, secção 6).
+> **Onde correr os comandos de operador.** `railway run` executa **localmente** com as variáveis do serviço, por isso não chega a `*.railway.internal` (a base de dados não tem proxy TCP público, de propósito). Os comandos têm de correr **dentro do contentor** da `api`, com `railway ssh --service api --environment staging` (a pedido do João; exige uma chave SSH registada com `railway ssh keys add`) e, lá dentro, os scripts `:built` (`node dist/...`), porque o `tsx` pode não estar na imagem. Scripts disponíveis: `oauth:connect:built`, `sync:backfill:built`, `ops:backup:built`, `ops:restore:built`, `seed:staging:built` e `seed:export:built` (as migrações e o `db:app-role:built` já correm no arranque). A interface do Railway não tem terminal no serviço: só "Copy SSH Command", que usa a mesma CLI e a mesma chave. A imagem única traz o `pg_dump` e o `pg_restore` 18, por isso o backup e o restauro correm na `api` (ver `docs/producao.md`).
 
 ## 5. Chave do conector
 

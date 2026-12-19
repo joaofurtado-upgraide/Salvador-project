@@ -35,6 +35,11 @@ export interface WriteSpec<S extends z.ZodType, T> {
   schema: S;
   /** Id da entidade conhecido antes de correr (para auditar rejeições). */
   entityIdOf?: (input: z.output<S>) => string | null;
+  /**
+   * Não grava a linha `ok` (só para batimentos que correm de 15 em 15 minutos e encheriam o
+   * audit_log). Falhas e rejeições continuam auditadas.
+   */
+  skipOkAudit?: boolean;
   run: (tx: Queryable, input: z.output<S>) => Promise<WriteResult<T>>;
 }
 
@@ -65,13 +70,15 @@ export async function runWrite<S extends z.ZodType, T>(
     entityId = spec.entityIdOf?.(input) ?? null;
     return await db.transaction(async (tx) => {
       const r = await spec.run(tx, input);
-      await writeAudit(tx, ctx, {
-        action: spec.action,
-        entity: spec.entity,
-        entityId: r.entityId,
-        fields: r.fields,
-        result: "ok",
-      });
+      if (!spec.skipOkAudit) {
+        await writeAudit(tx, ctx, {
+          action: spec.action,
+          entity: spec.entity,
+          entityId: r.entityId,
+          fields: r.fields,
+          result: "ok",
+        });
+      }
       return r.result;
     });
   } catch (e) {

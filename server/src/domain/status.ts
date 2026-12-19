@@ -17,6 +17,16 @@ export function shortcutsStale(now: Date, lastSeen: Date | null): boolean {
   return lastSeen === null || now.getTime() - lastSeen.getTime() > TRES_HORAS_MS;
 }
 
+const TRINTA_E_CINCO_MIN_MS = 35 * 60_000;
+
+/**
+ * O cron do `jobs` corre de 15 em 15 minutos, a qualquer hora: está "parado" quando nunca houve
+ * batimento ou passaram mais de 35 minutos (duas janelas falhadas e margem). Sem janela horária.
+ */
+export function jobsStale(now: Date, lastSeen: Date | null): boolean {
+  return lastSeen === null || now.getTime() - lastSeen.getTime() > TRINTA_E_CINCO_MIN_MS;
+}
+
 export interface BrandStatus {
   /** `needs_relogin`: avisar que é preciso voltar a ligar (oauth:connect). `not_connected`: nunca ligada. */
   connection: "connected" | "needs_relogin" | "disconnected" | "not_connected" | "disabled";
@@ -30,7 +40,11 @@ export interface StatusResult {
   whoop: BrandStatus;
   oura: BrandStatus;
   shortcuts: { last_seen_at: string | null; stale: boolean };
+  /** Cron do serviço `jobs`: `stale` = parou (mais de 35 minutos sem batimento, ou nunca houve). */
+  jobs_heartbeat: { last_seen_at: string | null; stale: boolean };
   documents: { unread: number; pending: number; read_error: number };
+  /** Originais que o Drive não deixou repor depois de várias tentativas (precisam do operador). */
+  drive_inbox: { restore_failed: number };
   jobs: Array<{ job: string; status: string; started_at: string }>;
 }
 
@@ -65,11 +79,11 @@ export async function getStatus(
   now: Date,
   opts: { ouraEnabled?: boolean } = {},
 ): Promise<StatusResult> {
-  const [whoop, oura, hb, docs, jobs] = await Promise.all([
+  const [whoop, oura, hb, docs, jobs, drive] = await Promise.all([
     marca(db, "whoop"),
     marca(db, "oura"),
-    db.query<{ t: Date }>(
-      "select last_seen_at as t from sistema.client_heartbeat where client = 'shortcuts'",
+    db.query<{ client: string; t: Date }>(
+      "select client, last_seen_at as t from sistema.client_heartbeat where client in ('shortcuts', 'jobs')",
     ),
     db.query<{ status: string; n: number }>(
       `select status, count(*)::int as n from factos.document_status
@@ -79,17 +93,23 @@ export async function getStatus(
       `select distinct on (job) job, status, started_at from sistema.job_run
         order by job, started_at desc, id`,
     ),
+    db.query<{ n: number }>(
+      "select count(*)::int as n from sistema.drive_inbox_file where state = 'failed'",
+    ),
   ]);
   // Interruptor de emergência (OURA_ENABLED=false): a Oura não sincroniza; o que já está gravado fica.
   const ouraFinal: BrandStatus =
     opts.ouraEnabled === false ? { ...oura, connection: "disabled", note: "Oura desligada" } : oura;
-  const visto = hb.rows[0]?.t ?? null;
+  const visto = hb.rows.find((r) => r.client === "shortcuts")?.t ?? null;
+  const vistoJobs = hb.rows.find((r) => r.client === "jobs")?.t ?? null;
   const n = (s: string) => docs.rows.find((r) => r.status === s)?.n ?? 0;
   return {
     whoop,
     oura: ouraFinal,
     shortcuts: { last_seen_at: iso(visto), stale: shortcutsStale(now, visto) },
+    jobs_heartbeat: { last_seen_at: iso(vistoJobs), stale: jobsStale(now, vistoJobs) },
     documents: { unread: n("unread"), pending: n("pending"), read_error: n("read_error") },
+    drive_inbox: { restore_failed: drive.rows[0]?.n ?? 0 },
     jobs: jobs.rows.map((j) => ({
       job: j.job,
       status: j.status,

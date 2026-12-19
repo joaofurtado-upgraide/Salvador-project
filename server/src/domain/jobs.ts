@@ -64,3 +64,27 @@ export async function hasOkJobRun(db: Db, job: string, day: string): Promise<boo
   );
   return (r.rowCount ?? 0) > 0;
 }
+
+/** Batimento do serviço jobs: cada execução do cron grava-o, mesmo sem nada para fazer. */
+export function touchJobsHeartbeat(db: Db, ctx: Ctx, at: Date): Promise<void> {
+  return runWrite(
+    db,
+    ctx,
+    {
+      action: "touch_jobs_heartbeat",
+      entity: "client_heartbeat",
+      // O cron bate de 15 em 15 minutos (~96 linhas por dia): o batimento é o próprio registo.
+      skipOkAudit: true,
+      schema: z.strictObject({ at: z.date() }),
+      async run(tx, i) {
+        await tx.query(
+          `insert into sistema.client_heartbeat (client, last_seen_at) values ('jobs', $1)
+           on conflict (client) do update set last_seen_at = excluded.last_seen_at`,
+          [i.at],
+        );
+        return { result: undefined, entityId: "jobs", fields: ["client", "last_seen_at"] };
+      },
+    },
+    { at },
+  );
+}

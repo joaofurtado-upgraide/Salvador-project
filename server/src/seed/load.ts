@@ -54,6 +54,9 @@ export async function loadSeed(db: Db, data: GeneratedData, now?: Date): Promise
   });
 }
 
+/** Código estável do erro "a base tem dados de outro conjunto do gerador" (o arranque do staging tolera-o). */
+export const OTHER_DATASET = "other_dataset";
+
 async function carregar(db: Db, data: GeneratedData, now?: Date): Promise<LoadResult> {
   const estado = await getSeedState(db);
   const igual = estado.runs.some(
@@ -63,6 +66,7 @@ async function carregar(db: Db, data: GeneratedData, now?: Date): Promise<LoadRe
   if (estado.runs.length > 0) {
     throw new OperatorError(
       "A base já tem dados de outro conjunto do gerador (outro seed ou outra versão do gerador). Não os misturo: usa uma base de staging nova.",
+      { code: OTHER_DATASET },
     );
   }
   if (estado.hasData && estado.hasSeedAudit) {

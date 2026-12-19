@@ -159,11 +159,37 @@ export function decryptStream(chave: Buffer): Transform {
       if (ultimo) acabou = true;
     }
   };
+  // Bytes recebidos e ainda não juntados: só se junta (uma vez) quando já há o bastante para avançar,
+  // em vez de copiar tudo a cada pedaço (que seria quadrático por bloco).
+  let pendentes: Buffer[] = [];
+  let pendentesBytes = 0;
+  let necessario = CABECALHO;
+  const juntar = (): void => {
+    if (pendentes.length === 0) return;
+    buf =
+      buf.length === 0 && pendentes.length === 1
+        ? (pendentes[0] as Buffer)
+        : Buffer.concat([buf, ...pendentes]);
+    pendentes = [];
+    pendentesBytes = 0;
+  };
+  /** Bytes que têm de existir antes de valer a pena tentar outra vez (+1: saber se o bloco é o último). */
+  const proximoLimite = (): number => {
+    if (!prefixo) return CABECALHO;
+    if (buf.length < 4) return 4;
+    const comp = buf.readUInt32BE(0);
+    if (comp > BLOCO) throw new BackupCryptoError();
+    return 4 + comp + TAG + 1;
+  };
   return new Transform({
     transform(chunk: Buffer, _enc, cb) {
       try {
-        buf = buf.length === 0 ? chunk : Buffer.concat([buf, chunk]);
+        pendentes.push(chunk);
+        pendentesBytes += chunk.length;
+        if (buf.length + pendentesBytes < necessario) return cb();
+        juntar();
         tentar(this, false);
+        necessario = proximoLimite();
         cb();
       } catch (erro) {
         cb(erro as Error);
@@ -171,6 +197,7 @@ export function decryptStream(chave: Buffer): Transform {
     },
     flush(cb) {
       try {
+        juntar();
         tentar(this, true);
         if (!acabou || buf.length > 0) throw new BackupCryptoError();
         cb();

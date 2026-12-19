@@ -19,6 +19,7 @@
     "seed:export": "tsx --env-file-if-exists=../.env src/seed/cli.ts export",
     "seed:lab-pdf": "tsx --env-file-if-exists=../.env src/seed/lab-pdf.ts",
     "start:api": "node --env-file-if-exists=../.env dist/api.js",
+    "start": "node dist/start.js",
     "start:jobs": "node --env-file-if-exists=../.env dist/jobs.js",
     "sync:backfill:built": "node --env-file-if-exists=../.env dist/sync/backfill.js",
     "oauth:connect:built": "node --env-file-if-exists=../.env dist/oauth/connect.js",

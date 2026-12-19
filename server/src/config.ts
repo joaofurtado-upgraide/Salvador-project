@@ -17,6 +17,9 @@ function booleanFlag(porOmissao: "true" | "false") {
 const esquema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "staging", "production"]).default("development"),
+    // Que serviço corre a imagem única (src/start.ts): api ou jobs. Só o start.ts a exige; os pontos de
+    // entrada diretos (dist/api.js, dist/jobs.js) e os testes funcionam sem ela.
+    HH_SERVICE: z.enum(["api", "jobs"]).optional(),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
     // Ligação da aplicação (papel hh_app). Opcional aqui: quem a usa (getPool) exige-a.
@@ -105,6 +108,13 @@ const esquema = z
     BACKUP_S3_REGION: z.string().min(1).optional(),
     BACKUP_S3_ACCESS_KEY_ID: z.string().min(1).optional(),
     BACKUP_S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    // Caminho do `pg_dump`, se não estiver no PATH (opcional; fora do conjunto BACKUP_*).
+    BACKUP_PG_DUMP_PATH: z.string().min(1).optional(),
+    // Dead man's switch: URL (https) chamado depois de cada backup bem-sucedido. Opcional e fora do
+    // conjunto BACKUP_*: é um segredo, nunca vai para o log.
+    BACKUP_HEARTBEAT_URL: z
+      .url({ protocol: /^https$/, message: "BACKUP_HEARTBEAT_URL tem de ser um URL https" })
+      .optional(),
   })
   .refine((c) => c.EMBEDDINGS_DRIVER !== "voyage" || c.VOYAGE_API_KEY !== undefined, {
     message: "EMBEDDINGS_DRIVER=voyage exige VOYAGE_API_KEY",

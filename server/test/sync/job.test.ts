@@ -159,6 +159,29 @@ describe("job sync_wearables", () => {
     });
   });
 
+  describe("401 persistente", () => {
+    it("regista-se uma vez por mudança de estado, não em cada janela; o erro continua a subir", async () => {
+      a = await criarAmbiente();
+      a.api.intercept(() => ({ status: 401 }));
+      for (const h of ["09:00", "09:15", "09:30"]) {
+        await expect(runJobs(a.db, new Date(`2026-12-14T${h}:00Z`), deps())).rejects.toMatchObject({
+          code: "unauthorized",
+        });
+      }
+      expect(await jobRuns()).toEqual([
+        { status: "error", error_code: "whoop:unauthorized", day: "2026-12-14" },
+      ]);
+      // Voltou a funcionar (ok) e falhou de novo: é uma mudança de estado, regista-se.
+      a.api.intercept(null);
+      await runJobs(a.db, new Date("2026-12-14T09:45:00Z"), deps());
+      a.api.intercept(() => ({ status: 401 }));
+      await expect(runJobs(a.db, new Date("2026-12-14T13:00:00Z"), deps())).rejects.toMatchObject({
+        code: "unauthorized",
+      });
+      expect((await jobRuns()).map((x) => x.status)).toEqual(["error", "ok", "error"]);
+    });
+  });
+
   describe("orçamento de tempo", () => {
     it("sem tempo para os jobs seguintes, o sync_wearables espera: sem pedidos nem rasto", async () => {
       a = await criarAmbiente();

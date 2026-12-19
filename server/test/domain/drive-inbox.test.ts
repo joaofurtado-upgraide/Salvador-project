@@ -1,7 +1,13 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_INBOX_ATTEMPTS, runDriveInbox } from "../../src/domain/drive-inbox.js";
+import {
+  MAX_INBOX_ATTEMPTS,
+  MAX_RESTORE_ATTEMPTS,
+  MAX_RESTORES_PER_RUN,
+  runDriveInbox,
+} from "../../src/domain/drive-inbox.js";
 import { DriveOriginalStore, type DriveStoreOptions } from "../../src/store/drive.js";
+import { getStatus } from "../../src/domain/status.js";
 import { DriveInbox } from "../../src/store/drive-inbox.js";
 import { StoreError } from "../../src/store/original-store.js";
 import { connectWithRetry, createMigratedDatabase, type TestDatabase } from "../helpers/db.js";
@@ -383,6 +389,82 @@ describe("runDriveInbox", () => {
     );
     expect(depois.rows[0]!.state).toBe("restored");
     expect((await runDriveInbox(d)).restored).toBe(0);
+  });
+
+  async function originalNoLixo(d: ReturnType<typeof deps>) {
+    await runDriveInbox(d);
+    fake.addFile({ name: "l.pdf", parents: [entrada()], bytes: pdf() });
+    await runDriveInbox(d);
+    const doc = (
+      await h.db.query<{ id: string; drive_file_id: string }>(
+        "select id, drive_file_id from arquivo.document order by received_at desc limit 1",
+      )
+    ).rows[0]!;
+    await runDriveInbox(d);
+    fake.setTrashed(doc.drive_file_id, true);
+    return doc;
+  }
+  const estadoFila = async (id: string) =>
+    (
+      await h.db.query<{ state: string; attempts: number }>(
+        "select state, attempts from sistema.drive_inbox_file where drive_file_id = $1",
+        [id],
+      )
+    ).rows[0]!;
+
+  it("reposição que falha MAX_RESTORE_ATTEMPTS vezes seguidas fica 'failed', deixa de ser tentada e vê-se no get_status", async () => {
+    const d = deps();
+    const doc = await originalNoLixo(d);
+    fake.patchStatus = 403;
+    for (let i = 1; i < MAX_RESTORE_ATTEMPTS; i++) {
+      expect((await runDriveInbox(d)).restoreFailed).toBe(1);
+      expect(await estadoFila(doc.drive_file_id)).toEqual({ state: "restore", attempts: i });
+    }
+    expect((await runDriveInbox(d)).restoreFailed).toBe(1);
+    expect(await estadoFila(doc.drive_file_id)).toEqual({
+      state: "failed",
+      attempts: MAX_RESTORE_ATTEMPTS,
+    });
+    expect((await getStatus(h.db, {}, new Date())).drive_inbox).toEqual({ restore_failed: 1 });
+    // Esgotado: já não se repete, mesmo que o Drive volte a funcionar.
+    fake.patchStatus = null;
+    const patches = fake.patches.length;
+    expect(await runDriveInbox(d)).toMatchObject({ restored: 0, restoreFailed: 0 });
+    expect(fake.patches.length).toBe(patches);
+    expect(await estadoFila(doc.drive_file_id)).toMatchObject({ state: "failed" });
+  });
+
+  it("respeita o shouldStop nas reposições: nada se repõe e o original continua na fila", async () => {
+    const d = deps({ shouldStop: () => true });
+    const doc = await originalNoLixo(deps());
+    const patches = fake.patches.length;
+    const r = await runDriveInbox(d);
+    expect(r).toMatchObject({ restored: 0, restoreFailed: 0 });
+    expect(fake.patches.length).toBe(patches);
+    expect(await estadoFila(doc.drive_file_id)).toEqual({ state: "restore", attempts: 0 });
+  });
+
+  it("limita as reposições por execução: o resto fica na fila para a janela seguinte", async () => {
+    const d = deps();
+    await runDriveInbox(d);
+    const ids = Array.from({ length: MAX_RESTORES_PER_RUN + 2 }, (_, i) => `sem-documento-${i}`);
+    await h.db.query(
+      "insert into sistema.drive_inbox_file (drive_file_id, state) select unnest($1::text[]), 'restore'",
+      [ids],
+    );
+    // Sem documento conhecido, cada uma passa a 'gone' (um UPDATE por item tratado).
+    await runDriveInbox(d);
+    const fila = async (estado: string) =>
+      (
+        await h.db.query<{ n: number }>(
+          "select count(*)::int as n from sistema.drive_inbox_file where drive_file_id = any($1::text[]) and state = $2",
+          [ids, estado],
+        )
+      ).rows[0]!.n;
+    expect(await fila("gone")).toBe(MAX_RESTORES_PER_RUN);
+    expect(await fila("restore")).toBe(2);
+    await runDriveInbox(d);
+    expect(await fila("restore")).toBe(0);
   });
 
   it("ficheiro nativo do Google: falha logo (tentativas esgotadas), sem download", async () => {

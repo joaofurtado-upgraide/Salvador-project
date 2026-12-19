@@ -27,6 +27,8 @@ import { buildTruth, type DayTruth } from "./truth.js";
 import { buildWhoop, type WhoopDay } from "./whoop.js";
 
 /** Subir sempre que a saída mudar: faz parte da chave de idempotência do seed_run. */
+// Subir esta versão deixa o staging com os dados antigos até se recriar a base: o arranque da api
+// avisa (seed ignorado, other_dataset) e continua, em vez de falhar.
 export const GENERATOR_VERSION = "1.1.0";
 
 export interface GenerateInput {

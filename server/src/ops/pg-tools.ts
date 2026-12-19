@@ -26,8 +26,10 @@ export interface PgTools {
 export interface PgToolsOptions {
   /** Substituto de `child_process.spawn` (testes). */
   spawn?: typeof spawn;
-  /** Comando e argumentos iniciais do `pg_dump`. Omissão: `pg_dump` (ou BACKUP_PG_DUMP_PATH). */
+  /** Comando e argumentos iniciais do `pg_dump`. Omissão: `[dumpPath ?? "pg_dump"]`. */
   dumpCommand?: string[];
+  /** Caminho do `pg_dump` (BACKUP_PG_DUMP_PATH, lido no config); omissão: `pg_dump` no PATH. */
+  dumpPath?: string;
   restoreCommand?: string[];
 }
 
@@ -93,7 +95,7 @@ async function versaoPrincipal(arrancar: Arranque, cmd: string[]): Promise<numbe
 
 export function createPgTools(options: PgToolsOptions = {}): PgTools {
   const arrancar = criarArranque(options.spawn ?? spawn);
-  const dumpCmd = options.dumpCommand ?? [process.env["BACKUP_PG_DUMP_PATH"] ?? "pg_dump"];
+  const dumpCmd = options.dumpCommand ?? [options.dumpPath ?? "pg_dump"];
   const restoreCmd = options.restoreCommand ?? ["pg_restore"];
   return {
     dumpMajor: () => versaoPrincipal(arrancar, dumpCmd),

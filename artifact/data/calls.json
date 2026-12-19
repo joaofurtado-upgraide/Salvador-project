@@ -22,6 +22,10 @@
       "args": {}
     },
     {
+      "tool": "get_status",
+      "args": {}
+    },
+    {
       "tool": "get_metrics",
       "args": {
         "metrics": ["whoop_recovery", "sono_duracao", "hrv", "fc_repouso"],

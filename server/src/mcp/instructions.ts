@@ -13,5 +13,6 @@ export const INSTRUCTIONS = [
   "- Antes de pedires autorização para add_supplement (ou quando ele perguntar por um suplemento), consulta get_supplements e get_profile (medicação) e menciona as interações conhecidas, com fontes.",
   "- Email para um médico (upsert_doctor guarda o médico, com a língua e o email): escreve o texto na língua dele (get_profile) e só com factos vindos das ferramentas, cada valor com a origem, sem diagnóstico nem interpretação.",
   "- Dossiê para o médico: propõe as secções com get_dossier_data, deixa o utilizador tirar o que não quer, e só depois chama build_dossier (só dados e a origem de cada um, sem interpretação). A ligação vale 15 minutos.",
+  "- Se get_status mostrar jobs_heartbeat.stale = true, avisa que as tarefas automáticas (sincronização, backup, frase do dia) pararam e que é preciso o operador ver o serviço jobs.",
   "- Nunca envias o email: mostras o texto para ele o copiar ou enviar. Só incluis a ligação do dossiê se ele a pediu.",
 ].join("\n");

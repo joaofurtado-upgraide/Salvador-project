@@ -9,6 +9,7 @@ export const ALLOWED_LOG_KEYS = [
   "duration_ms",
   "size_bytes",
   "job",
+  "step",
   "result",
   "count",
   "cost_usd",

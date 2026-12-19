@@ -101,6 +101,34 @@ describe("Hoje", () => {
     expect(cartoes[1].textContent).toContain("7\u00a0h\u00a012\u00a0min");
   });
 
+  describe("aviso de tarefas automáticas paradas", () => {
+    const aviso = () => raiz.querySelector(".aviso[role='alert']");
+    const comEstado = (stale) => {
+      const copia = structuredClone(ds);
+      copia.responses[datasetKey("get_status", {})] = {
+        jobs_heartbeat: { last_seen_at: "2026-12-14T10:00:00.000Z", stale },
+      };
+      return copia;
+    };
+
+    it("mostra o aviso quando o jobs está parado", async () => {
+      await abrir("#hoje", { dataset: comEstado(true) });
+      expect(aviso().hidden).toBe(false);
+      expect(aviso().textContent).toContain("tarefas automáticas");
+    });
+
+    it("não mostra nada quando o jobs está vivo", async () => {
+      await abrir("#hoje", { dataset: comEstado(false) });
+      expect(aviso().hidden).toBe(true);
+    });
+
+    it("sem resposta do get_status (demo), o ecrã Hoje não é afetado", async () => {
+      await abrir("#hoje");
+      expect(aviso().hidden).toBe(true);
+      expect(raiz.querySelectorAll(".cartao")).toHaveLength(4);
+    });
+  });
+
   it("a demo mostra a frase do dia, com a data e a marca de interpretação da AI", async () => {
     await abrir("#hoje");
     expect(texto()).toContain("A HRV desceu três dias seguidos");

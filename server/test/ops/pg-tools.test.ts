@@ -40,4 +40,22 @@ describe("pg-tools: palavra-passe fora dos argumentos", () => {
       expect(c.env?.["PGPASSWORD"]).toBe("segredo-unico-123");
     }
   });
+
+  it("o caminho do pg_dump vem do config (BACKUP_PG_DUMP_PATH), não do ambiente do processo", async () => {
+    const chamadas: Chamada[] = [];
+    const antes = process.env["BACKUP_PG_DUMP_PATH"];
+    process.env["BACKUP_PG_DUMP_PATH"] = "/do/ambiente/pg_dump";
+    try {
+      const url = "postgres://dono@db.exemplo:5432/x";
+      for (const opcoes of [{ dumpPath: "/do/config/pg_dump" }, {}]) {
+        const d = createPgTools({ spawn: spawnFalso(chamadas), ...opcoes }).dump(url);
+        d.stream.resume();
+        await d.done;
+      }
+    } finally {
+      if (antes === undefined) delete process.env["BACKUP_PG_DUMP_PATH"];
+      else process.env["BACKUP_PG_DUMP_PATH"] = antes;
+    }
+    expect(chamadas.map((c) => c.bin)).toEqual(["/do/config/pg_dump", "pg_dump"]);
+  });
 });

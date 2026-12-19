@@ -10,6 +10,7 @@ import type { Db } from "../db/db.js";
 import { createApp } from "../http/app.js";
 import { generate, GENERATOR_VERSION } from "./generate.js";
 import { saveDailyInsight } from "../domain/insights.js";
+import { touchJobsHeartbeat } from "../domain/jobs.js";
 import { loadSeed } from "./load.js";
 
 export const DATASET_SEED = "health-hub-staging";
@@ -198,6 +199,8 @@ export async function buildDataset(db: Db, calls?: CallsFile): Promise<Dataset> 
   const ficheiro = calls ?? (await readCalls());
   await loadSeed(db, generate({ seed: ficheiro.seed, anchorDate: ficheiro.anchor }), DATASET_NOW);
   await gravarFraseDemo(db, ficheiro.anchor);
+  // A demo mostra o cron como vivo: sem batimento, o get_status diria "parado" e o Hoje avisaria.
+  await touchJobsHeartbeat(db, { channel: "seed", now: DATASET_NOW }, DATASET_NOW);
   const chamar = criarChamador(db);
   const respostas: Array<[string, unknown]> = [];
   const vistas = new Set<string>();

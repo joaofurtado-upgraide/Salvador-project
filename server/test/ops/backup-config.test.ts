@@ -35,6 +35,17 @@ describe("configuração dos backups", () => {
     expect(() => loadConfig({ BACKUP_DATABASE_URL: "postgres://x" })).toThrow(/BACKUP_/);
   });
 
+  it("BACKUP_PG_DUMP_PATH é opcional, fica fora do conjunto BACKUP_* e chega às definições e ao job", () => {
+    const sem = loadConfig(completa());
+    expect(backupSettings(sem)?.pgDumpPath).toBeUndefined();
+    expect(backupJobDeps(sem)).not.toHaveProperty("pgDumpPath");
+    const com = loadConfig({ ...completa(), BACKUP_PG_DUMP_PATH: "/opt/pg/bin/pg_dump" });
+    expect(backupSettings(com)?.pgDumpPath).toBe("/opt/pg/bin/pg_dump");
+    expect(backupJobDeps(com)?.pgDumpPath).toBe("/opt/pg/bin/pg_dump");
+    // Sozinha não conta como "backups configurados".
+    expect(backupSettings(loadConfig({ BACKUP_PG_DUMP_PATH: "/x/pg_dump" }))).toBeNull();
+  });
+
   it("parcial: recusa, a nomear a variável e sem valores", () => {
     const parcial = completa();
     delete parcial["BACKUP_S3_BUCKET"];
@@ -70,5 +81,39 @@ describe("configuração dos backups", () => {
     expect(() =>
       assertBackupConfig(loadConfig({ NODE_ENV: "production", ...completa() })),
     ).not.toThrow();
+  });
+});
+
+describe("BACKUP_HEARTBEAT_URL", () => {
+  it("é opcional e só aceita https", () => {
+    expect(loadConfig({}).BACKUP_HEARTBEAT_URL).toBeUndefined();
+    expect(
+      loadConfig({ BACKUP_HEARTBEAT_URL: "https://hc-ping.com/abc" }).BACKUP_HEARTBEAT_URL,
+    ).toBe("https://hc-ping.com/abc");
+    expect(() => loadConfig({ BACKUP_HEARTBEAT_URL: "http://hc-ping.com/abc" })).toThrow(
+      /BACKUP_HEARTBEAT_URL/,
+    );
+    expect(() => loadConfig({ BACKUP_HEARTBEAT_URL: "nao-e-url" })).toThrow(/BACKUP_HEARTBEAT_URL/);
+  });
+
+  it("a recusa não mostra o valor", () => {
+    let msg = "";
+    try {
+      loadConfig({ BACKUP_HEARTBEAT_URL: "http://segredo.example/xyz" });
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    expect(msg).not.toContain("segredo.example");
+  });
+
+  it("não conta como variável do conjunto BACKUP_*", () => {
+    const c = loadConfig({ BACKUP_HEARTBEAT_URL: "https://hc-ping.com/abc" });
+    expect(backupSettings(c)).toBeNull();
+  });
+
+  it("backupJobDeps leva o URL do ping quando há configuração", () => {
+    const c = loadConfig({ ...completa(), BACKUP_HEARTBEAT_URL: "https://hc-ping.com/abc" });
+    expect(backupJobDeps(c)?.heartbeatUrl).toBe("https://hc-ping.com/abc");
+    expect(backupJobDeps(loadConfig(completa()))?.heartbeatUrl).toBeUndefined();
   });
 });

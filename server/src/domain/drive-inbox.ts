@@ -26,6 +26,10 @@ import type { Ctx } from "./types.js";
 
 /** Tentativas por ficheiro (como o `index_archive`): depois disso fica na `Entrada`, sem mais tentativas. */
 export const MAX_INBOX_ATTEMPTS = 3;
+/** Falhas seguidas ao repor um original: à quinta fica `failed` (aparece no get_status) e deixa de se tentar. */
+export const MAX_RESTORE_ATTEMPTS = 5;
+/** Reposições tratadas por execução (o resto fica para a janela seguinte). */
+export const MAX_RESTORES_PER_RUN = 25;
 /** Ficheiros tratados por execução (o resto fica para a janela seguinte). */
 const MAX_FILES_PER_RUN = 25;
 /** Chave do advisory lock que impede duas execuções em paralelo. */
@@ -126,7 +130,7 @@ function saveSync(db: Db, ctx: Ctx, input: z.input<typeof syncInput>): Promise<v
             `insert into sistema.drive_inbox_file (drive_file_id, state)
              select unnest($1::text[]), 'restore'
              on conflict (drive_file_id) do update
-               set state = 'restore', error_code = null, updated_at = now()`,
+               set state = 'restore', attempts = 0, error_code = null, updated_at = now()`,
             [i.restore_ids],
           );
         }
@@ -201,7 +205,10 @@ const restoreFailureInput = z.strictObject({
   state: z.enum(["restore", "gone"]),
 });
 
-/** Uma reposição falhou: a fila guarda o código e as tentativas; repete-se na janela seguinte. */
+/**
+ * Uma reposição falhou: a fila guarda o código e as tentativas; repete-se na janela seguinte, até
+ * MAX_RESTORE_ATTEMPTS falhas seguidas (depois fica `failed`).
+ */
 function markRestoreFailure(db: Db, ctx: Ctx, input: z.input<typeof restoreFailureInput>) {
   return runWrite(
     db,
@@ -213,9 +220,10 @@ function markRestoreFailure(db: Db, ctx: Ctx, input: z.input<typeof restoreFailu
       async run(tx, i) {
         await tx.query(
           `update sistema.drive_inbox_file
-              set state = $2, attempts = attempts + 1, error_code = $3, updated_at = now()
+              set state = case when $2 = 'restore' and attempts + 1 >= $4 then 'failed' else $2 end,
+                  attempts = attempts + 1, error_code = $3, updated_at = now()
             where drive_file_id = $1`,
-          [i.drive_file_id, i.state, i.code],
+          [i.drive_file_id, i.state, i.code, MAX_RESTORE_ATTEMPTS],
         );
         return {
           result: undefined,
@@ -276,13 +284,17 @@ async function knownOriginals(db: Db, driveFileIds: string[]): Promise<Map<strin
   return new Map(r.rows.map((x) => [x.drive_file_id, x.id]));
 }
 
-async function restoreQueue(db: Db): Promise<{ driveFileId: string; documentId: string | null }[]> {
+async function restoreQueue(
+  db: Db,
+  limit: number,
+): Promise<{ driveFileId: string; documentId: string | null }[]> {
   const r = await db.query<{ drive_file_id: string; document_id: string | null }>(
     `select q.drive_file_id, d.id as document_id
        from sistema.drive_inbox_file q
        left join arquivo.document d on d.drive_file_id = q.drive_file_id
       where q.state = 'restore'
-      order by q.created_at, q.drive_file_id`,
+      order by q.created_at, q.drive_file_id limit $1`,
+    [limit],
   );
   return r.rows.map((x) => ({ driveFileId: x.drive_file_id, documentId: x.document_id }));
 }
@@ -435,7 +447,8 @@ export async function runDriveInbox(deps: DriveInboxDeps): Promise<DriveInboxRes
     });
 
     // 3. Reposições pendentes (desta janela e de anteriores). Falhas ficam na fila e contam-se.
-    for (const { driveFileId, documentId } of await restoreQueue(db)) {
+    for (const { driveFileId, documentId } of await restoreQueue(db, MAX_RESTORES_PER_RUN)) {
+      if (deps.shouldStop?.()) break;
       if (documentId === null) {
         await markRestoreFailure(db, ctx, {
           drive_file_id: driveFileId,

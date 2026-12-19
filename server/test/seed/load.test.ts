@@ -112,7 +112,7 @@ describe("carregamento do seed", () => {
     const antes = await contagens();
     await expect(
       loadSeed(h.db, generate({ seed: "outro", anchorDate: "2026-12-14" })),
-    ).rejects.toThrow(/outro conjunto/i);
+    ).rejects.toMatchObject({ code: "other_dataset" });
     expect(await contagens()).toEqual(antes);
   });
 

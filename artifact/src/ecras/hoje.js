@@ -93,8 +93,28 @@ function painelEscolha(ctx, atuais, aoFechar, aoGuardar) {
   );
 }
 
+/**
+ * Aviso de que o cron do serviço `jobs` parou (`get_status.jobs_heartbeat.stale`). Leitura à parte
+ * e silenciosa: se o get_status falhar (ou não existir, como na demo), não se mostra nada e o ecrã
+ * Hoje não é afetado.
+ */
+function avisoJobsParado(ctx) {
+  const el = h(
+    "p",
+    { class: "aviso", role: "alert", hidden: true },
+    "As tarefas automáticas (sincronização, backup, frase do dia) pararam. O operador tem de ver o serviço jobs.",
+  );
+  const parar = ctx.source.watch("get_status", {}, (ev) => {
+    if (ev?.type !== "data") return;
+    el.hidden = ev.data?.jobs_heartbeat?.stale !== true;
+  });
+  ctx.aoSair(parar);
+  return el;
+}
+
 export function montarHoje(raiz, ctx) {
   anexar(raiz, h("p", { class: "data-longa" }, diaLongo(ctx.dia(ctx.hoje))));
+  anexar(raiz, avisoJobsParado(ctx));
   let editando = false;
   let mensagem = "";
   let s = null;

@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../../src/config.js";
 import { buildDossier } from "../../src/domain/dossier/build.js";
 import { createApp } from "../../src/http/app.js";
-import { createMigratedDatabase, type TestDatabase } from "../helpers/db.js";
+import { connectWithRetry, createMigratedDatabase, type TestDatabase } from "../helpers/db.js";
 import { AGORA, ctx, openAppDb } from "../helpers/domain.js";
 import { novaChave, novoTokenAtalhos } from "../helpers/mcp.js";
 import { pdfText } from "../helpers/pdf-text.js";
@@ -77,6 +77,35 @@ describe("GET /v1/dossier/:token", () => {
     agora = new Date(AGORA.getTime() + 15 * 60_000);
     expect((await a.request(caminho)).status).toBe(404);
     agora = AGORA;
+  });
+
+  it("404 com registo sem dados quando o sha256 gravado não bate com o PDF", async () => {
+    agora = AGORA;
+    const caminho = await novoLink();
+    const a = app({ DOSSIER_LINK_KEY: KEY });
+    expect((await a.request(caminho)).status).toBe(200);
+    const c = await connectWithRetry(tdb.ownerUrl);
+    const avisos: string[] = [];
+    const escrita = vi.spyOn(process.stderr, "write").mockImplementation((l) => {
+      avisos.push(String(l));
+      return true;
+    });
+    try {
+      // Corrompe o PDF gravado sem mexer no hash.
+      await c.query(
+        "update derivados.dossier set pdf = overlay(pdf placing '\\x58'::bytea from 20 for 1)",
+      );
+      const res = await a.request(caminho);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ ok: false, error: { code: "not_found" } });
+    } finally {
+      escrita.mockRestore();
+      await c.end();
+    }
+    const registo = avisos.find((l) => l.includes("dossier.integrity_failed"));
+    expect(registo).toBeDefined();
+    expect(JSON.parse(registo as string)).toMatchObject({ result: "sha256_mismatch" });
+    expect(registo).not.toContain("Nome Capa");
   });
 
   it("limita as ligações inválidas por IP", async () => {

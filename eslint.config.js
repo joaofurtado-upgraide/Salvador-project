@@ -38,6 +38,7 @@ export default tseslint.config(
       "server/src/sync/backfill.ts",
       "server/src/db/cli.ts",
       "server/src/seed/cli.ts",
+      "server/src/start.ts",
       "server/src/seed/dataset-cli.ts",
       "server/src/eval/archive-eval-cli.ts",
       "server/src/ops/backup.ts",

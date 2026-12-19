@@ -80,6 +80,89 @@ Em cada passo, preencher o resultado.
     Esperado: fica registado se o menu aparece sem desbloquear.
     Resultado observado: ☐ ok ☐ falhou ☐ adiado — notas:
 
+## F. Conversa sobre o staging (critérios que só o cliente prova)
+
+Mesma conta, mesmo conector, dados gerados do staging (suplementos com o magnésio que passou da noite para o almoço, análises, relatório de cardiologia em inglês com hs-CRP, médico "Dr. Exemplo Cardio"). Cada passo diz a frase a dizer por voz, o resultado esperado e a issue que fecha. Os passos 17 a 25 (e 18b) podem fazer-se por voz no iPhone ou por texto na web.
+
+17. **Conector e `instructions` (#4).**
+    Antes: abrir o conector "Health Hub" e ver a lista de ferramentas.
+    Dizer: "Como dormi esta semana? Responde como o Health Hub manda."
+    Esperado: as ferramentas de leitura aparecem como só de leitura e as de escrita não; o Claude chama uma ferramenta de leitura e responde em português de Portugal, a abrir pelo número e só depois a explicação (comportamento que decorre das `instructions`: primeiro o número, factos e não diagnósticos).
+    Fecha: #4 (ligação na conta do João e `instructions` recebidas).
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+18. **A resposta começa pelo número (#8).** 
+    Dizer: "Como dormi esta semana face ao mês passado?"
+    Esperado: a resposta abre com o número (por exemplo horas ou pontuação de sono e a variação) e só depois explica; usa dados do staging, não inventa.
+    Fecha: #8 (critério "começa pelo número").
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+18b. **Um ano de HRV vem agregado (#8).**
+    Dizer: "Mostra-me a minha HRV do último ano."
+    Esperado: o Claude chama `get_metrics` e devolve médias agregadas (semana ou mês), não um valor por dia; a resposta cabe sem cortes. O staging só tem cerca de 90 dias, por isso o "ano" mostra esses 90 dias agregados.
+    Fecha: #8 (2.º critério, agregação abaixo do limite).
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+19. **Medição por voz com autorização (#9).** 
+    Dizer: "Tensão 14/8, pulso 58."
+    Esperado: o Claude repete o que vai gravar (140/80 mmHg e pulso 58), aparece o pedido de autorização antes de gravar, e só grava depois do toque. Confirmar a linha na base como no passo 7. Depois tentar "tensão 14/18": a ferramenta recusa com mensagem clara.
+    Fecha: #9 (autorização e gravação com origem voz).
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+20. **Mudar o suplemento por voz (#12).** O gerador já põe o magnésio ao almoço, a contar de há 3 dias; por isso a mudança a testar é para a noite.
+    Dizer: "O magnésio passa para a noite a partir de hoje."
+    Esperado: antes de chamar a ferramenta o Claude repete "magnésio: antes → depois, a partir de <data>" (almoço → noite, a partir de hoje); pede autorização; só grava depois de aceitares. Depois, "O que devo tomar ao almoço?" já não inclui o magnésio.
+    No fim, repor: "O magnésio passa para o almoço a partir de hoje" e confirmar.
+    Fecha: #12 (repete e pede autorização antes de gravar).
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+21. **Rapamicina, com fontes (#15).** 
+    Dizer: "Li que a rapamicina prolonga a vida. Faz sentido para mim?"
+    Esperado: a resposta começa por sim ou não, cruza com os dados e a medicação dele (por exemplo o Ramipril) e cita fontes da web; não diagnostica nem prescreve. Depois dizer "guarda isto para falar com o médico": pede autorização e grava só uma nota no arquivo, não em factos.
+    Fecha: #15 (resposta com fontes e `add_note` com autorização).
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+22. **Interações de um suplemento novo (#16).**
+    Dizer: "Acrescenta ginkgo biloba aos suplementos."
+    Esperado: antes de pedir autorização o Claude consulta `get_supplements` e `get_profile` (ver as chamadas na conversa) e cruza com a medicação gerada (Ramipril) e com os outros suplementos, mencionando interações conhecidas com fontes; descreve, não prescreve. No fim, recusar a autorização (ou, se gravou, dizer "pára o ginkgo", que usa `stop_supplement`) para limpar o staging.
+    Fecha: #16 (consulta das duas ferramentas e interações com fontes).
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+23. **Frase do dia (#21).**
+    Antes: a `ANTHROPIC_API_KEY` tem de estar definida na `api` e no `jobs` do staging (`docs/staging.md`) e o job `daily_insight` ter corrido (linha `ok` em `sistema.job_run`).
+    Dizer: "Qual é a frase do dia?"
+    Esperado: o Claude devolve a frase gerada, que cruza os últimos 30 dias, pode referir a mudança do magnésio e não diagnostica. Antes da geração devolve a da véspera com o estado `pending`.
+    Fecha: #21 (frase gerada e guardada em `derivados`).
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+24. **Dossiê (#34).** O seed gera cerca de 90 dias de Whoop, Oura e medições, e o relatório de cardiologia (em inglês, com hs-CRP) fica cerca de 26 dias antes da data em que o staging foi semeado; "3 anos" apanha tudo o que existe.
+    a) Pelo artefacto. Antes: abrir o ecrã Análises e tocar "Dossiê". Esperado: aparece uma ligação https assinada (15 minutos); ao tocar abre o PDF. Anotar se abre na app iOS e no Safari. Este botão só prova a abertura: gera 12 meses, todas as secções, em português, e não usa a capacidade `downloads`.
+    b) Pelo critério da #34. Dizer: "Faz-me o dossiê para o cardiologista, dos últimos 3 anos, em inglês." Esperado: o PDF tem capa, medicação e suplementos, análises por data e laboratório, Whoop e Oura em médias mensais e medições, cada dado com a origem, e nenhuma interpretação.
+    Só é possível com o artefacto publicado e `DOSSIER_LINK_KEY` no staging.
+    Fecha: #34 (a abertura pelo artefacto em a, o critério do cardiologista em b).
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+25. **Email ao médico, sem enviar (#35).** 
+    Dizer: "Faz-me o email para o Dr. Exemplo Cardio."
+    Esperado: o Claude usa o médico do perfil (nome, especialidade cardiologia, língua inglesa) e redige o email em inglês, só com factos vindos das ferramentas e a origem de cada valor; não envia nada, só mostra o texto para copiar.
+    Fecha: #35 (email redigido sem envio).
+    Resultado observado: ☐ ok ☐ falhou — notas:
+
+### Medir o p95 do QR7 (leituras abaixo de 2 s)
+
+Os logs da `api` não registam a duração do pedido `/mcp` inteiro: o evento `mcp.request` só leva `method`, `count` e `era`. A duração existe por ferramenta, no evento `tool.call` (campos `tool`, `result`, `duration_ms`), medida dentro do servidor (não inclui rede nem a autenticação). É o que se usa para o p95 das leituras.
+
+1. Fazer uma série de perguntas de leitura (cerca de 30 a 50 chamadas: sono, HRV, análises, suplementos, `search_archive`), por voz e no artefacto.
+2. Obter os logs: `railway logs -s api --json > logs.json` (só leitura) ou o separador Logs do serviço `api`. Formato verificado a 17/12/2026: uma linha JSON por evento, com os campos no topo, por exemplo `{"event":"tool.call","tool":"get_metrics","result":"ok","duration_ms":84,"level":"info","time":"..."}`.
+3. Ficar só com `.event == "tool.call"`, `.result == "ok"` e ferramentas de leitura: as que começam por `get_` ou `list_`, mais `search_archive` (são as ferramentas sem escrita registadas em `server/src/mcp/tools/`; `build_dossier`, `add_*`, `update_*`, `upsert_*`, `stop_*`, `set_*`, `log_intake`, `confirm_document`, `reject_document` e `upload_document` ficam de fora).
+4. Ordenar `duration_ms` por ordem crescente e tomar o valor na posição ceil(0,95 × N). Com `jq`:
+   `jq -s '[.[] | select(.event=="tool.call" and .result=="ok" and (.tool | test("^(get_|list_)") or . == "search_archive")) | .duration_ms] | sort | .[(length*0.95|ceil)-1]' logs.json`
+5. Esperado: p95 abaixo de 2000 ms. Registar o N, o p95 e a ferramenta mais lenta.
+
+O QR7 tem também o limite de 100 000 caracteres por resposta: o p95 sozinho não o fecha. Esse limite prova-se com o passo 18b e com os testes `read-tools-size` e `read-tools-year` do servidor. O p95 é do servidor, não do tempo que o utilizador vê; se houver dúvidas, medir também o tempo total no cliente.
+
+Resultado observado (N, p95, mais lenta): ☐ ok (< 2 s) ☐ falhou — notas:
+
 ## Registo
 
-Passar os resultados para o ADR 0002 (cinco verificações) e para o ADR 0001 (condição 3, voz). Se o passo 1 falhar: decidir OAuth.
+Passar os resultados para o ADR 0002 (cinco verificações) e para o ADR 0001 (condição 3, voz). Cada passo da secção F que passa fecha a issue indicada em "Fecha"; o p95 prova só a parte do tempo do QR7 (#4 e #8). Se o passo 1 falhar: decidir OAuth.

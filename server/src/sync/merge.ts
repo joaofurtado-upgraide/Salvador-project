@@ -2,6 +2,9 @@
 // de fonte (QR9). Partilhado pelas sincronizações da Whoop e da Oura.
 
 import type { Db } from "../db/db.js";
+import { writeAudit } from "../domain/audit.js";
+import { DomainError } from "../domain/errors.js";
+import { log } from "../log.js";
 import { upsertDailyMetrics, type DailyMetricInput } from "../domain/ingest-sync.js";
 import { getMetric, type DefaultSource } from "../domain/metrics-catalog.js";
 import { METRIC_MERGE_LOCK_KEY } from "../domain/metric-source.js";
@@ -28,14 +31,30 @@ export async function juntarEGravar(
   dias: DayValues[],
 ): Promise<DailyMetricInput[]> {
   if (dias.length === 0) return [];
-  return db.transaction(async (tx) => {
-    await tx.query("select pg_advisory_xact_lock($1)", [METRIC_MERGE_LOCK_KEY]);
-    // Mesma transação para o resto: `transaction` aninhado corre na que já está aberta.
-    const interno: Db = { query: (t, p) => tx.query(t, p), transaction: (f) => f(tx) };
-    const linhas = await montarLinhas(interno, marca, dias);
-    await upsertDailyMetrics(interno, ctx, linhas);
-    return linhas;
-  });
+  try {
+    return await db.transaction(async (tx) => {
+      await tx.query("select pg_advisory_xact_lock($1)", [METRIC_MERGE_LOCK_KEY]);
+      // Mesma transação para o resto: `transaction` aninhado corre na que já está aberta.
+      const interno: Db = { query: (t, p) => tx.query(t, p), transaction: (f) => f(tx) };
+      const linhas = await montarLinhas(interno, marca, dias);
+      await upsertDailyMetrics(interno, ctx, linhas);
+      return linhas;
+    });
+  } catch (e) {
+    // O `runWrite` do upsert audita o erro na transação em que corre, que aqui está abortada (ou é
+    // revertida com o erro): a linha perdia-se. Grava-se agora, fora dela, uma só vez.
+    try {
+      await writeAudit(db, ctx, {
+        action: "upsert_daily_metrics",
+        entity: "daily_metric",
+        fields: [],
+        result: e instanceof DomainError ? "rejected" : "error",
+      });
+    } catch {
+      log.error("audit.write_failed", { result: "error" });
+    }
+    throw e;
+  }
 }
 
 /**

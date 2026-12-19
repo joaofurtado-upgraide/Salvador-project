@@ -15,8 +15,11 @@ export class DomainError extends Error {
  * nunca leva dados de saúde e pode ser escrita no terminal de quem corre o comando.
  */
 export class OperatorError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
+  /** Código estável opcional (para decidir sem ler a mensagem; também é o que o logger regista). */
+  readonly code?: string;
+  constructor(message: string, options?: ErrorOptions & { code?: string }) {
     super(message, options);
     this.name = "OperatorError";
+    if (options?.code !== undefined) this.code = options.code;
   }
 }

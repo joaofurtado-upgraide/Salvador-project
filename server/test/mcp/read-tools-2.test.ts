@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { confirmDocument, registerExtraction } from "../../src/domain/documents.js";
-import { shortcutsStale } from "../../src/domain/status.js";
+import { jobsStale, shortcutsStale } from "../../src/domain/status.js";
 import { addDays } from "../../src/domain/time.js";
 import { generate } from "../../src/seed/generate.js";
 import { loadSeed } from "../../src/seed/load.js";
@@ -415,6 +415,22 @@ describe("shortcutsStale", () => {
   }
 });
 
+describe("jobsStale", () => {
+  const T = (iso: string) => new Date(iso);
+  it("nunca visto = stale, a qualquer hora", () => {
+    expect(jobsStale(T("2026-12-14T12:00:00Z"), null)).toBe(true);
+    expect(jobsStale(T("2026-12-14T03:00:00Z"), null)).toBe(true);
+  });
+  it("35 minutos exatos ainda não é stale; mais um segundo é", () => {
+    expect(jobsStale(T("2026-12-14T12:00:00Z"), T("2026-12-14T11:25:00Z"))).toBe(false);
+    expect(jobsStale(T("2026-12-14T12:00:00Z"), T("2026-12-14T11:24:59Z"))).toBe(true);
+  });
+  it("vale de noite e em horário de verão (sem janela horária)", () => {
+    expect(jobsStale(T("2026-07-01T02:30:00Z"), T("2026-07-01T01:00:00Z"))).toBe(true);
+    expect(jobsStale(T("2026-07-01T02:30:00Z"), T("2026-07-01T02:00:00Z"))).toBe(false);
+  });
+});
+
 describe("get_status", () => {
   it("base vazia: tudo por ligar, sem tarefas, stale em função da hora", async () => {
     const dia = criarCliente(h2.db, new Date("2026-12-14T12:00:00Z"));
@@ -485,6 +501,46 @@ describe("get_status", () => {
     expect(tamanho(r)).toBeLessThan(100_000);
     const tarde = criarCliente(h2.db, new Date("2026-12-14T14:30:00Z"));
     expect(sc(await tarde.chamar("get_status", {})).shortcuts.stale).toBe(true);
+  });
+
+  it("jobs_heartbeat: nunca houve batimento = stale; limiar de 35 minutos", async () => {
+    // O hh_app não apaga linhas: esta base só recebe o batimento do jobs a partir daqui.
+    const agora = new Date("2026-12-14T12:00:00Z");
+    const c = criarCliente(h2.db, agora);
+    expect(sc(await c.chamar("get_status", {})).jobs_heartbeat).toEqual({
+      last_seen_at: null,
+      stale: true,
+    });
+    const poe = (iso: string) =>
+      h2.db.query(
+        `insert into sistema.client_heartbeat (client, last_seen_at) values ('jobs', $1)
+         on conflict (client) do update set last_seen_at = excluded.last_seen_at`,
+        [iso],
+      );
+    await poe("2026-12-14T11:25:00Z"); // 35 min exatos: ainda vivo
+    expect(sc(await c.chamar("get_status", {})).jobs_heartbeat).toEqual({
+      last_seen_at: "2026-12-14T11:25:00.000Z",
+      stale: false,
+    });
+    await poe("2026-12-14T11:24:59Z"); // mais de 35 min
+    expect(sc(await c.chamar("get_status", {})).jobs_heartbeat.stale).toBe(true);
+  });
+
+  it("jobs_heartbeat: o limiar não depende da hora de Lisboa nem do horário de verão", async () => {
+    const poe = (iso: string) =>
+      h2.db.query(
+        `insert into sistema.client_heartbeat (client, last_seen_at) values ('jobs', $1)
+         on conflict (client) do update set last_seen_at = excluded.last_seen_at`,
+        [iso],
+      );
+    // Noite (03:00 em Lisboa): os Atalhos não ficam stale, o jobs fica (corre de 15 em 15 minutos, 24 h).
+    const noite = criarCliente(h2.db, new Date("2026-12-14T03:00:00Z"));
+    await poe("2026-12-14T02:00:00Z");
+    expect(sc(await noite.chamar("get_status", {})).jobs_heartbeat.stale).toBe(true);
+    // Mudança de hora (29/03/2026, 01:00 UTC = 02:00 em Lisboa): 20 min depois continua vivo.
+    const mudanca = criarCliente(h2.db, new Date("2026-03-29T01:10:00Z"));
+    await poe("2026-03-29T00:50:00Z");
+    expect(sc(await mudanca.chamar("get_status", {})).jobs_heartbeat.stale).toBe(false);
   });
 
   it("com OURA_ENABLED=false diz 'Oura desligada' (os dados já guardados continuam à vista)", async () => {

@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { OperatorError } from "../domain/errors.js";
-import { log } from "../log.js";
+import { errorCode, log } from "../log.js";
 
 export const MIGRATIONS_DIR = fileURLToPath(new URL("../../migrations/", import.meta.url));
 
@@ -97,6 +97,8 @@ export async function migrate(
         await client.query("commit");
       } catch (erro) {
         await client.query("rollback");
+        // Log do serviço: só a versão e o código SQLSTATE (a mensagem do Postgres fica no erro, para o terminal).
+        log.error("migration.failed", { migration: m.version, error_code: errorCode(erro) });
         throw new OperatorError(
           `Falha ao aplicar a migração ${m.version}: ${(erro as Error).message}`,
           {

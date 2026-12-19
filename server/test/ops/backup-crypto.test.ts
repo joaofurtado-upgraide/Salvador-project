@@ -55,6 +55,21 @@ describe("encriptação dos backups", () => {
     },
   );
 
+  it("pedaços muito pequenos (256 bytes) dão o mesmo resultado, sem copiar tudo a cada pedaço", async () => {
+    const dados = randomBytes(2 * BLOCO + 77);
+    const cifrado = await cifrar(dados);
+    const inicio = Date.now();
+    expect((await decifrar(cifrado, 256)).equals(dados)).toBe(true);
+    // Com o Buffer.concat quadrático isto demorava dezenas de segundos; agora é imediato.
+    expect(Date.now() - inicio).toBeLessThan(10_000);
+  });
+
+  it("um comprimento de bloco impossível falha logo, sem esperar pelo resto do fluxo", async () => {
+    const cifrado = await cifrar(randomBytes(500));
+    cifrado.writeUInt32BE(BLOCO + 1, 13);
+    await expect(decifrar(cifrado, 100)).rejects.toBeInstanceOf(BackupCryptoError);
+  });
+
   it("duas encriptações do mesmo texto dão resultados diferentes", async () => {
     const dados = randomBytes(500);
     expect((await cifrar(dados)).equals(await cifrar(dados))).toBe(false);
