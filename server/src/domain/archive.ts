@@ -10,6 +10,7 @@ import { errorCode, log } from "../log.js";
 import { fitToBudget } from "./budget.js";
 import { DomainError } from "./errors.js";
 import { findMarker, normalizeName } from "./markers/dictionary.js";
+import { semNumeros } from "./rag/chunk.js";
 
 export const SEARCH_MAX_LIMIT = 10;
 /** Tamanho de cada bloco de texto de get_document. */
@@ -497,7 +498,17 @@ function excertoDoVetor(
   return { snippet: r.title ?? r.filename ?? "Sem título", source: "texto" };
 }
 
+/**
+ * QR5: os valores das análises vêm de SQL (get_labs), nunca da pesquisa; e de um documento
+ * rejeitado não sai nenhum valor lido pela AI. Nesses casos o excerto vai sem números.
+ */
 function excerto(r: HitRow): { snippet: string; source: SearchHit["snippet_source"] } {
+  const e = excertoBruto(r);
+  if (r.type?.toLowerCase() !== "analises" && r.status !== "rejected") return e;
+  return { ...e, snippet: semNumeros(e.snippet).replace(/«\s*»/g, "").trim() };
+}
+
+function excertoBruto(r: HitRow): { snippet: string; source: SearchHit["snippet_source"] } {
   if (r.in_text === false && r.chunk) return excertoDoVetor(r, r.chunk);
   for (const h of [r.h_raw, r.h_ua, r.h_simple]) {
     if (h.includes(MARCA)) return { snippet: h, source: "texto" };
@@ -865,7 +876,9 @@ export async function getDocument(
     if (conf.rows.length > 0) {
       markers = conf.rows;
       fonte = "confirmados";
-    } else if (d.status !== "rejected") {
+    } else if (d.status === "pending") {
+      // Só um documento por confirmar mostra a extração. Confirmado sem marcadores aceites (todos
+      // assinalados e sem accept_flagged) ou rejeitado: os valores lidos pela AI não são factos.
       const ex = await db.query<{ id: string; raw: { markers?: unknown } }>(
         `select id, raw from arquivo.document_extraction where document_id = $1
           order by created_at desc, id desc limit 1`,
