@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadConfig, type Config } from "../../src/config.js";
-import type { Db } from "../../src/db/db.js";
+import type { Db, Queryable } from "../../src/db/db.js";
 import { saveConnection } from "../../src/domain/connections.js";
 import { OperatorError } from "../../src/domain/errors.js";
 import { getAccessToken } from "../../src/oauth/connections.js";
@@ -155,6 +155,47 @@ describe("getAccessToken", () => {
       getAccessToken("whoop", { db, config: configurar(), now: relogio }),
     ).rejects.toMatchObject({ code: "INVALID_STATE" });
     expect(fake.requests).toHaveLength(1);
+  });
+
+  // Correção C4 (docs/specs/revisao-codigo-correcoes.md). Nível: integração. A Whoop invalida o
+  // refresh token antigo a cada refresh: uma falha da auditoria não pode desfazer os tokens novos,
+  // senão a ligação exigia novo login (com o utilizador final).
+  it("uma falha da auditoria não perde os tokens novos do refresh", async () => {
+    await ligar(4 * 60_000);
+    const semAuditoria = (q: Queryable): Queryable =>
+      ({
+        query: (t: string, p?: unknown[]) =>
+          /insert into sistema\.audit_log/.test(t)
+            ? Promise.reject(new Error("auditoria em baixo"))
+            : q.query(t, p),
+      }) as Queryable;
+    const avariada: Db = {
+      ...semAuditoria(db),
+      transaction: (fn) => db.transaction((tx) => fn(semAuditoria(tx))),
+    } as Db;
+    expect(
+      await getAccessToken("whoop", { db: avariada, config: configurar(), now: relogio }),
+    ).toBe("acesso-1");
+    const l = await linha();
+    expect(l.status).toBe("connected");
+    expect(decryptSecret(chave, l.refresh_token_enc)).toBe("refresh-1");
+    // A chamada seguinte usa o token novo, sem novo refresh.
+    expect(await getAccessToken("whoop", { db, config: configurar(), now: relogio })).toBe(
+      "acesso-1",
+    );
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  it("o refresh continua auditado (sem valores)", async () => {
+    await ligar(4 * 60_000);
+    await getAccessToken("whoop", { db, config: configurar(), now: relogio });
+    const a = await db.query<{ result: string; fields: string[] }>(
+      "select result, fields from sistema.audit_log where action = 'refresh_connection' order by id desc limit 1",
+    );
+    expect(a.rows[0]).toEqual({
+      result: "ok",
+      fields: ["access_token", "refresh_token", "expires_at"],
+    });
   });
 
   it("um erro transitório não perde o refresh token nem muda o estado", async () => {

@@ -17,6 +17,8 @@ Valem as regras globais das specs anteriores: PT-PT, escrita só com `runWrite`,
 | C4 | Refresh token rotativo da Whoop trocado dentro da transação | médio | Uma falha depois do HTTP obriga a novo `oauth:connect` com o utilizador final |
 | C5 | Backup (03:30) e fecho do dia (05:00) não recuperam se a janela falhar | médio | Dia sem backup; dia de tomas sem `no_answer` para sempre |
 
+A C4 começou por ficar adiada e foi implementada depois, na mesma revisão (ver a secção C4).
+
 Ficam de fora, para depois: o guarda da frase do dia (#7), o "hoje" congelado no artefacto (#8), o rótulo do resumo (#9), o arredondamento do desvio de temperatura (#6) e os 13 achados baixos.
 
 ---
@@ -50,18 +52,23 @@ Ficam de fora, para depois: o guarda da frase do dia (#7), o "hoje" congelado no
 
 **Teste (integração):** o estado é montado por SQL: uma extração com um marcador assinalado e o documento `confirmed` sem marcadores em `lab_marker`. É o que deixa um `confirm_document` sem `accept_flagged`. `get_document` devolve `markers_source = "nenhum"`, nenhum marcador e `extraction_id` nulo.
 
-## C4: tokens novos gravados logo a seguir à resposta do refresh — **ADIADA**
+## C4: a auditoria do refresh não pode desfazer os tokens novos
 
-**Não foi implementada.** A solução proposta (gravar os tokens noutra ligação, em autocommit, com o advisory lock ainda na transação) bloqueia: com o pool cheio de transações à espera do lock, a escrita fica à espera de uma ligação livre que nunca chega. O teste "nunca faz dois refresh em paralelo" (6 pedidos, pool de 4) ficou preso. Em produção o pool é de 10, mas o risco é o mesmo sob carga. O código e o teste foram revertidos. O risco que fica é uma janela de milissegundos entre a resposta do refresh e o commit. As alternativas estão em "Pontos em aberto".
+Implementada a 21/12/2026. O João aprovou a opção recomendada, a (a). **O que ficou é uma variante diferente**, ainda por aceitar por ele (ver abaixo).
 
-Texto original da proposta:
+**Primeira tentativa, revertida:** gravar os tokens noutra ligação, em autocommit, com o advisory lock ainda na transação. Bloqueia com o pool cheio: as transações à espera do lock ocupam as ligações, e a escrita fica à espera de uma ligação livre. O teste "nunca faz dois refresh em paralelo" (6 pedidos, pool de 4) ficou preso.
 
-`server/src/domain/connections.ts`, `getFreshAccessToken`.
+**O que ficou** (`server/src/domain/connections.ts`, `getFreshAccessToken`):
 
-1. Mal o refresh HTTP responde com sucesso, os tokens novos (cifrados) gravam-se numa instrução própria, em autocommit e fora da transação auditada. O advisory lock da transação continua a impedir dois refresh em paralelo.
-2. A transação auditada fica só com a linha de auditoria. Se ela falhar depois disto, os tokens já estão gravados, e a execução seguinte usa-os sem novo login.
+1. O advisory lock, o pedido de refresh e o UPDATE dos tokens continuam numa só transação, numa só ligação. O commit grava os tokens novos.
+2. A linha `ok` da auditoria sai dessa transação (`skipOkAudit`) e grava-se depois do commit. Se falhar, regista-se só `audit.write_failed` no log, e a chamada devolve o token novo. As falhas e as rejeições continuam auditadas pelo `runWrite`.
+3. Não há segunda ligação, por isso não há o bloqueio da primeira tentativa.
 
-**Teste (integração):** o refresh devolve tokens novos e a escrita da auditoria falha. A chamada falha, mas a linha da ligação já tem os tokens novos, e a chamada seguinte devolve-os sem novo refresh.
+**Diferença para a opção (a):** a (a) previa o lock de sessão numa ligação dedicada, com o HTTP fora da transação, e obrigava a acrescentar uma operação nova à interface `Db`.
+- **A variante é melhor num caso:** cobre a falha da auditoria.
+- **A variante é pior noutro:** a ligação fica em transação aberta durante o pedido HTTP. Se essa ligação cair entre a resposta do refresh e o commit, ou o UPDATE falhar, os tokens novos perdem-se. A (a) gravava-os numa ligação nova.
+
+**Testes (integração):** com todas as escritas no `audit_log` a falhar, o refresh devolve o token novo e grava-o, e a chamada seguinte usa-o sem novo refresh (falhava antes da correção). Um refresh normal continua a deixar a linha `ok` com os nomes dos campos, sem valores.
 
 ## C5: backup e fecho do dia recuperam no próprio dia
 
@@ -77,4 +84,6 @@ Texto original da proposta:
 
 - C3: aceitar marcadores deixados de fora depois da confirmação (hoje não há caminho). É uma funcionalidade nova, não uma correção.
 - C5: o `close_day` recupera no máximo 7 dias perdidos. Uma falha mais longa continua a precisar de intervenção. O backup só recupera dentro da janela das 03:30 às 04:45.
-- C4 (adiada): duas alternativas sem segunda ligação. (a) Fazer o pedido HTTP antes de abrir a transação, protegido por um advisory lock de sessão numa ligação dedicada, e depois uma transação curta só com o UPDATE e a auditoria. (b) Pôr a auditoria num SAVEPOINT, para uma falha dela não desfazer os tokens (não cobre uma falha do commit). Recomendo a (a), mas precisa da decisão do João, porque muda o desenho do ADR das ligações.
+- C4: qualquer falha da ligação da transação entre a resposta do refresh e o commit (ligação que cai, UPDATE ou commit que falham) continua a perder os tokens novos.
+  - Extensão possível e pequena: se a transação falhar depois de o refresh ter respondido, gravar os tokens numa ligação nova, já fora da transação e sem segurar outra ligação. Isso cobre também este caso.
+  - Fica para decisão do João: aceitar a variante como está, ou acrescentar esta extensão.
