@@ -6,7 +6,7 @@ Guia para o João criar o staging. O repositório traz o código e a imagem (`ra
 
 Regras do staging: **só dados gerados** (nunca dados reais), região UE, sem proxy TCP público na base de dados. Custo esperado: **menos de 10 USD/mês** (QR12): dois serviços pequenos e um Postgres. Confirmar no separador "Usage" ao fim de uma semana.
 
-## Estado atual (16/12/2026)
+## Estado atual (21/12/2026)
 
 O staging existe e está no ar, com dados gerados e o RAG ligado (decisão do João, ADR 0005). Foi criado pela CLI a pedido explícito do João.
 
@@ -17,8 +17,8 @@ O staging existe e está no ar, com dados gerados e o RAG ligado (decisão do Jo
   - `jobs`, com o cron de 15 em 15 minutos.
 - Bucket `originais` (ams), ligado à `api` e ao `jobs` por referências.
 - A `api` e o `jobs` têm cada um o seu volume em `/data`, e `EMBEDDINGS_CACHE_DIR=/data/models`.
-- No staging real a `api` ainda arranca pela cadeia do `RAILPACK_START_CMD` (`db:migrate:built`, `db:app-role:built`, `seed:staging:built --anchor 2026-12-16`, `start:api`). **Deixa de existir com a migração para a imagem única** (ver abaixo): o arranque passa a ser o `node dist/start.js` da imagem, com a âncora do seed fixa no código (`2026-12-16`).
-- Commit no ar: `9e69ad5` (iteração 3). Ainda sem `ANTHROPIC_API_KEY`: o João define-a na `api` e no `jobs` pela interface.
+- **Migrado para a imagem única a 21/12/2026** (a pedido do João): builder Dockerfile (`railway/app.Dockerfile`), cron do `jobs`, healthcheck e reinício gravados nos serviços com `railway environment edit` (CLI 5.91.2, JSON pelo stdin; ver "O que o primeiro deploy ensinou", ponto 4). `RAILPACK_BUILD_CMD` e `RAILPACK_START_CMD` apagadas; `DOSSIER_LINK_KEY` definida na `api`. A `api` aplicou as migrações 0017 a 0022 no arranque e serve as 31 ferramentas.
+- Código no ar: ramo `fix/revisao-codigo` em `77a4b44` (enviado com `railway up`). Ainda sem `ANTHROPIC_API_KEY`: o João define-a na `api` e no `jobs`.
 - A chave do conector e o token dos Atalhos foram entregues ao João fora do repositório. Só os hashes estão no Railway.
 
 ### O que o primeiro deploy ensinou
@@ -33,6 +33,8 @@ O staging existe e está no ar, com dados gerados e o RAG ligado (decisão do Jo
 2. **O `onnxruntime-node`** (dependência do modelo local do RAG) tenta descarregar binários CUDA no `postinstall` e falha no build. Resolve-se com `ONNXRUNTIME_NODE_INSTALL=skip` nos dois serviços. Os binários de CPU já vêm no pacote.
 3. **Sem chave SSH registada na conta do Railway** não há `railway ssh` (regista-se com `railway ssh keys add` ou `railway ssh keys github`, pelo João; a CLI também o propõe na primeira vez). Foi por isso que, no primeiro deploy, o arranque da `api` encadeava migrações, papel, seed e `start:api`. Hoje esses passos correm no `node dist/start.js` da imagem (`HH_SERVICE=api`), pela mesma ordem e todos idempotentes: as migrações só aplicam as que faltam, o papel e o seed saem sem fazer nada se já estiver tudo feito. O seed só corre com `NODE_ENV=staging` (em produção nem é chamado) e é idempotente pelo par (seed, versão do gerador): com o mesmo par, sai com sucesso seja qual for a âncora (só conta numa carga nova); outro seed ou outra versão do gerador não impede o arranque (fica um aviso).
 4. **O `index_archive` indexa o que existir na execução seguinte do cron.** Depois de um seed novo, a pesquisa responde `retrieval: "text"` até essa execução.
+5. **`railway environment edit` só aplica o que chega pelo stdin** (verificado a 21/12/2026, CLI 5.91.2). Com o stdin redirecionado (como num script), as opções `-s` são ignoradas e a resposta é "No changes to apply". Funciona assim: `echo '{"services":{"<id do serviço>":{"build":{"dockerfilePath":"railway/app.Dockerfile"}}}}' | railway environment edit -e staging -m "<mensagem>"`. Com `--stage`, um segundo patch pendente substitui o primeiro; usar commit direto.
+6. **O `railway up` envia a cópia local, não o git.** A 21/12/2026 a `api` falhou no arranque com "A migração 0011_archive_search já foi aplicada, mas o ficheiro foi alterado": no Windows, algumas migrações tinham CRLF no disco, apesar de `*.sql text eol=lf` no `.gitattributes` (o git guarda-as em LF e o `git status` não mostra nada). O checksum é calculado sobre os bytes do ficheiro. Antes de um `railway up`, `git ls-files --eol | grep "i/lf.*w/crlf"` não pode listar nada em `server/` nem em `railway/`; para corrigir, `sed -i 's/\r$//' <ficheiro>`.
 
 > **Imagem única.** A `api` e o `jobs` passam a usar a mesma imagem (`railway/app.Dockerfile`, com o `pg_dump` 18 do backup, `docs/producao.md`) e o serviço escolhe o que corre pela variável `HH_SERVICE`. O `ONNXRUNTIME_NODE_INSTALL=skip` já está no Dockerfile. Ainda **não foi feito deploy** com esta imagem no staging: o procedimento está abaixo.
 
