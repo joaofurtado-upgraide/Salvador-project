@@ -6,7 +6,7 @@ import type { Db, Queryable } from "../../src/db/db.js";
 import { saveConnection } from "../../src/domain/connections.js";
 import { OperatorError } from "../../src/domain/errors.js";
 import { getAccessToken } from "../../src/oauth/connections.js";
-import { decryptSecret } from "../../src/oauth/crypto.js";
+import { decryptSecret, encryptSecret } from "../../src/oauth/crypto.js";
 import { createMigratedDatabase, type TestDatabase } from "../helpers/db.js";
 import { openAppDb, ctx } from "../helpers/domain.js";
 import { startFakeBrand, type FakeBrandServer } from "../helpers/fake-brand.js";
@@ -184,6 +184,137 @@ describe("getAccessToken", () => {
       "acesso-1",
     );
     expect(fake.requests).toHaveLength(1);
+  });
+
+  // Extensão da C4 (resgate). Nível: integração. A ligação da transação cai entre a resposta do
+  // refresh e o commit: os tokens novos gravam-se numa ligação nova, depois de libertar a primeira.
+  describe("resgate dos tokens quando a transação do refresh falha", () => {
+    const UPDATE_TOKENS = /update sistema\.connection\s+set access_token_enc/;
+    // Falha só o primeiro UPDATE dos tokens (a ligação cai uma vez); o resgate já passa.
+    const comFalhaNoUpdate = (antes?: () => Promise<void>): Db => {
+      let falhou = false;
+      return {
+        query: (t: string, p?: unknown[]) => db.query(t, p),
+        transaction: (fn) =>
+          db.transaction((tx) =>
+            fn({
+              query: async (t: string, p?: unknown[]) => {
+                if (UPDATE_TOKENS.test(t) && !falhou) {
+                  falhou = true;
+                  await antes?.();
+                  throw new Error("ligação perdida");
+                }
+                return tx.query(t, p);
+              },
+            } as Queryable),
+          ),
+      } as Db;
+    };
+
+    it("grava os tokens novos numa ligação nova e devolve o token", async () => {
+      await ligar(4 * 60_000);
+      const db2 = comFalhaNoUpdate();
+      expect(await getAccessToken("whoop", { db: db2, config: configurar(), now: relogio })).toBe(
+        "acesso-1",
+      );
+      const l = await linha();
+      expect(l.status).toBe("connected");
+      expect(decryptSecret(chave, l.refresh_token_enc)).toBe("refresh-1");
+      expect(await getAccessToken("whoop", { db, config: configurar(), now: relogio })).toBe(
+        "acesso-1",
+      );
+      expect(fake.requests).toHaveLength(1);
+      const a = await db.query<{ result: string; fields: string[] }>(
+        "select result, fields from sistema.audit_log where action = 'refresh_connection' order by id desc limit 1",
+      );
+      expect(a.rows[0]).toEqual({
+        result: "ok",
+        fields: ["access_token", "refresh_token", "expires_at", "status"],
+      });
+    });
+
+    it.each([
+      { estado: "needs_relogin", resgatado: true },
+      { estado: "disconnected", resgatado: false },
+    ])("ligação em $estado entretanto: resgatada=$resgatado", async ({ estado, resgatado }) => {
+      await ligar(4 * 60_000);
+      const db2 = comFalhaNoUpdate(async () => {
+        await db.query("update sistema.connection set status = $2 where brand = $1", [
+          "whoop",
+          estado,
+        ]);
+      });
+      const chamada = getAccessToken("whoop", { db: db2, config: configurar(), now: relogio });
+      if (resgatado) {
+        expect(await chamada).toBe("acesso-1");
+        const l = await linha();
+        expect(l.status).toBe("connected");
+        expect(decryptSecret(chave, l.refresh_token_enc)).toBe("refresh-1");
+      } else {
+        await expect(chamada).rejects.toThrow("ligação perdida");
+        const l = await linha();
+        expect(l.status).toBe(estado);
+        expect(decryptSecret(chave, l.refresh_token_enc)).toBe("refresh-inicial");
+      }
+    });
+
+    // Corrida: outro refresh, à espera do lock, lê o token antigo e recebe invalid_grant. Em
+    // qualquer ordem, a ligação acaba com os tokens resgatados e connected (o resgate usa o lock).
+    it("um refresh concorrente com o token antigo não deixa a ligação em needs_relogin", async () => {
+      await ligar(4 * 60_000);
+      fake.respond((_r, n) =>
+        n === 1
+          ? {
+              status: 200,
+              body: { access_token: "acesso-1", refresh_token: "refresh-1", expires_in: 3600 },
+            }
+          : { status: 400, body: { error: "invalid_grant" } },
+      );
+      let outro: Promise<unknown> | undefined;
+      const db2 = comFalhaNoUpdate(async () => {
+        outro = getAccessToken("whoop", { db, config: configurar(), now: relogio }).catch(
+          (e: unknown) => e,
+        );
+        // Só falha depois de o outro estar mesmo à espera do advisory lock.
+        for (let i = 0; i < 200; i++) {
+          const w = await db.query(
+            `select 1 from pg_locks
+              where locktype = 'advisory' and not granted
+                and database = (select oid from pg_database where datname = current_database())`,
+          );
+          if (w.rowCount) return;
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        throw new Error("o outro refresh não chegou ao lock");
+      });
+      expect(await getAccessToken("whoop", { db: db2, config: configurar(), now: relogio })).toBe(
+        "acesso-1",
+      );
+      expect(await outro).toMatchObject({ code: "INVALID_STATE" });
+      // O outro refresh chegou mesmo à marca com o token antigo (a corrida foi exercitada).
+      expect(fake.requests).toHaveLength(2);
+      const l = await linha();
+      expect(l.status).toBe("connected");
+      expect(decryptSecret(chave, l.refresh_token_enc)).toBe("refresh-1");
+    });
+
+    it("não pisa uma ligação que mudou entretanto (religada pelo operador)", async () => {
+      await ligar(4 * 60_000);
+      const db2 = comFalhaNoUpdate(async () => {
+        await db.query(
+          "update sistema.connection set refresh_token_enc = $2, access_token_enc = $3 where brand = $1",
+          [
+            "whoop",
+            encryptSecret(chave, "refresh-religado"),
+            encryptSecret(chave, "acesso-religado"),
+          ],
+        );
+      });
+      await expect(
+        getAccessToken("whoop", { db: db2, config: configurar(), now: relogio }),
+      ).rejects.toThrow("ligação perdida");
+      expect(decryptSecret(chave, (await linha()).refresh_token_enc)).toBe("refresh-religado");
+    });
   });
 
   it("o refresh continua auditado (sem valores)", async () => {

@@ -54,7 +54,7 @@ Ficam de fora, para depois: o guarda da frase do dia (#7), o "hoje" congelado no
 
 ## C4: a auditoria do refresh não pode desfazer os tokens novos
 
-Implementada a 21/12/2026. O João aprovou a opção recomendada, a (a). **O que ficou é uma variante diferente**, ainda por aceitar por ele (ver abaixo).
+Implementada a 21/12/2026. O João aprovou a opção recomendada, a (a). O que ficou foi uma variante diferente, e depois ele pediu também o resgate (ponto 4). O ponto 4 cobre o caso em que a variante era pior do que a (a).
 
 **Primeira tentativa, revertida:** gravar os tokens noutra ligação, em autocommit, com o advisory lock ainda na transação. Bloqueia com o pool cheio: as transações à espera do lock ocupam as ligações, e a escrita fica à espera de uma ligação livre. O teste "nunca faz dois refresh em paralelo" (6 pedidos, pool de 4) ficou preso.
 
@@ -63,12 +63,22 @@ Implementada a 21/12/2026. O João aprovou a opção recomendada, a (a). **O que
 1. O advisory lock, o pedido de refresh e o UPDATE dos tokens continuam numa só transação, numa só ligação. O commit grava os tokens novos.
 2. A linha `ok` da auditoria sai dessa transação (`skipOkAudit`) e grava-se depois do commit. Se falhar, regista-se só `audit.write_failed` no log, e a chamada devolve o token novo. As falhas e as rejeições continuam auditadas pelo `runWrite`.
 3. Não há segunda ligação, por isso não há o bloqueio da primeira tentativa.
+4. **Resgate (extensão pedida pelo João a 21/12/2026):** se a transação falhar depois de a marca ter respondido ao refresh (ligação perdida, UPDATE ou commit falhados), os tokens novos gravam-se numa ligação nova, quando a da transação já foi libertada. Nunca se segura uma ligação à espera de outra. O resgate corre com o mesmo advisory lock do refresh. Assim, um refresh concorrente que leu o token antigo acaba antes dele, e o resgate corrige o `needs_relogin` que esse refresh deixou, ou começa depois e já lê os tokens novos.
+   - O resgate só grava se o refresh token guardado ainda for o que foi usado. Assim, uma ligação refeita entretanto pelo operador não é pisada.
+   - O estado volta a `connected`, porque estes tokens são os válidos, mas só a partir de `connected` ou de `needs_relogin`. Uma ligação posta em `disconnected` não é resgatada.
+   - Com o resgate bem-sucedido, a chamada devolve o token novo, e o log regista `connection.tokens_rescued`, sem valores. A auditoria fica com a linha `error` da transação falhada e uma linha `ok` do resgate (campos de tokens e `status`).
 
 **Diferença para a opção (a):** a (a) previa o lock de sessão numa ligação dedicada, com o HTTP fora da transação, e obrigava a acrescentar uma operação nova à interface `Db`.
 - **A variante é melhor num caso:** cobre a falha da auditoria.
-- **A variante é pior noutro:** a ligação fica em transação aberta durante o pedido HTTP. Se essa ligação cair entre a resposta do refresh e o commit, ou o UPDATE falhar, os tokens novos perdem-se. A (a) gravava-os numa ligação nova.
+- **A variante, sem o resgate, era pior noutro:** a ligação fica em transação aberta durante o pedido HTTP. Se essa ligação caísse entre a resposta do refresh e o commit, os tokens novos perdiam-se. O resgate do ponto 4 cobre esse caso.
 
-**Testes (integração):** com todas as escritas no `audit_log` a falhar, o refresh devolve o token novo e grava-o, e a chamada seguinte usa-o sem novo refresh (falhava antes da correção). Um refresh normal continua a deixar a linha `ok` com os nomes dos campos, sem valores.
+**Testes (integração):**
+- Com todas as escritas no `audit_log` a falhar, o refresh devolve o token novo e grava-o, e a chamada seguinte usa-o sem novo refresh. Falhava antes da correção.
+- Com o UPDATE da transação a falhar, o resgate grava os tokens e a chamada seguinte não faz novo refresh.
+- Uma ligação posta em `needs_relogin` entretanto é resgatada e volta a `connected`. Uma posta em `disconnected` não é resgatada, e o erro original sobe.
+- Um refresh concorrente com o token antigo, à espera do lock, recebe `invalid_grant`, e a ligação acaba `connected` com os tokens resgatados. Sem o lock no resgate, o teste falha sempre.
+- Se a ligação mudou entretanto, o resgate não a pisa.
+- Um refresh normal continua a deixar a linha `ok` com os nomes dos campos, sem valores.
 
 ## C5: backup e fecho do dia recuperam no próprio dia
 
@@ -84,6 +94,7 @@ Implementada a 21/12/2026. O João aprovou a opção recomendada, a (a). **O que
 
 - C3: aceitar marcadores deixados de fora depois da confirmação (hoje não há caminho). É uma funcionalidade nova, não uma correção.
 - C5: o `close_day` recupera no máximo 7 dias perdidos. Uma falha mais longa continua a precisar de intervenção. O backup só recupera dentro da janela das 03:30 às 04:45.
-- C4: qualquer falha da ligação da transação entre a resposta do refresh e o commit (ligação que cai, UPDATE ou commit que falham) continua a perder os tokens novos.
-  - Extensão possível e pequena: se a transação falhar depois de o refresh ter respondido, gravar os tokens numa ligação nova, já fora da transação e sem segurar outra ligação. Isso cobre também este caso.
-  - Fica para decisão do João: aceitar a variante como está, ou acrescentar esta extensão.
+- C4: com o resgate, perdem-se os tokens novos em três casos.
+  - A base de dados não aceita a escrita na ligação nova logo a seguir.
+  - O processo morre entre a resposta da marca e o resgate.
+  - O operador pôs a ligação em `disconnected` entretanto (aqui é de propósito).

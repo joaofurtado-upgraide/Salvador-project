@@ -162,4 +162,6 @@ Research com fontes nos ADR 0001, 0003, 0004 e 0008. Nenhuma decisão foi mudada
 - **Retenção da conta Claude:** os 30 dias contam depois de a conversa ser apagada; até lá fica no histórico. Corrigir o risco 5 e decidir se há rotina de limpeza (0001).
 - **Drive:** manter a delegação ao nível do domínio em produção e pôr na preparação a política de região "Europa" na unidade organizacional de topo, com o Drive partilhado "Health Hub" nessa unidade (0008).
 
+**Decisão do João, 21/12/2026 (revisão de código, PR #37):** o refresh dos tokens das marcas audita o `ok` depois do commit e, se a transação falhar depois da resposta da marca, resgata os tokens novos numa ligação nova, com o mesmo advisory lock (ADR 0004; `docs/specs/revisao-codigo-correcoes.md`, C4).
+
 **Aceite pelo João a 17/12/2026:** as decisões D1 a D4 de `docs/specs/iteracao-4-correcoes.md` — a `api` e o `jobs` com a mesma imagem Dockerfile (`HH_SERVICE`), migrações no arranque da `api`, PGDG fixo com o arquivo como segunda fonte, e batimento do `jobs` no `get_status` com ping externo opcional depois do backup. As restantes propostas desta secção continuam por decidir.
