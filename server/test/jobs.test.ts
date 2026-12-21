@@ -33,7 +33,7 @@ describe("dueJobs", () => {
   });
 
   it("fora das horas das tarefas não há nada", () => {
-    expect(dueJobs(new Date("2026-01-15T06:14:00Z"))).toEqual([]);
+    expect(dueJobs(new Date("2026-01-15T03:14:00Z"))).toEqual([]);
     expect(dueJobs(new Date("2026-01-15T11:15:00Z"))).toEqual([]);
     expect(dueJobs(new Date("2026-01-15T12:00:00Z"))).toEqual([]);
     expect(dueJobs(new Date("2026-01-15T00:00:00Z"))).toEqual([]);
@@ -44,7 +44,8 @@ describe("dueJobs", () => {
     expect(dueJobs(new Date("2026-03-29T00:59:00Z"))).toEqual([]);
     // 03:30 em Lisboa já é verão: 02:30 UTC
     expect(dueJobs(new Date("2026-03-29T02:30:00Z"))).toEqual(["backup"]);
-    expect(dueJobs(new Date("2026-03-29T03:30:00Z"))).toEqual([]);
+    // 04:30 em Lisboa: ainda na janela de recuperação do backup
+    expect(dueJobs(new Date("2026-03-29T03:30:00Z"))).toEqual(["backup"]);
     expect(dueJobs(new Date("2026-03-29T05:30:00Z"))).toEqual(["daily_insight"]);
     expect(dueJobs(new Date("2026-03-29T12:00:00Z"))).toEqual([]);
     // Na véspera ainda é inverno
@@ -54,6 +55,22 @@ describe("dueJobs", () => {
   it("dia da mudança de hora de outono (2026-10-25)", () => {
     expect(dueJobs(new Date("2026-10-25T02:30:00Z"))).toEqual([]);
     expect(dueJobs(new Date("2026-10-25T03:30:00Z"))).toEqual(["backup"]);
+  });
+
+  // Correção C5 (docs/specs/revisao-codigo-correcoes.md). Nível: unitário.
+  it("backup e fecho do dia têm janela de recuperação até à tarefa seguinte", () => {
+    const casos: [string, string[]][] = [
+      ["2026-01-15T03:15:00Z", []],
+      ["2026-01-15T04:45:00Z", ["backup"]],
+      ["2026-01-15T05:15:00Z", ["close_day"]],
+      ["2026-01-15T06:15:00Z", ["close_day"]],
+      ["2026-01-15T06:30:00Z", ["daily_insight"]],
+      // verão: 05:45 UTC = 06:45 em Lisboa
+      ["2026-07-15T05:15:00Z", ["close_day"]],
+      ["2026-07-15T05:30:00Z", ["daily_insight"]],
+    ];
+    for (const [quando, esperado] of casos)
+      expect(dueJobs(new Date(quando)), quando).toEqual(esperado);
   });
 
   it("lisbonDay devolve a data local", () => {
@@ -303,6 +320,72 @@ describe("runJobs", () => {
       { job: "close_day", result: "already_done" },
     ]);
     expect(await linhas("close_day")).toHaveLength(1);
+  });
+
+  // Correção C5 (docs/specs/revisao-codigo-correcoes.md). Nível: integração.
+  it("backup que falha às 03:30 volta a tentar na janela seguinte e regista ok", async () => {
+    const store = new MemoryBackupStore();
+    const mk = (falha: boolean) => ({
+      reader: null,
+      backup: { databaseUrl: tdb.ownerUrl, key: randomBytes(32), store, pg: pgFalso(falha) },
+    });
+    await expect(runJobs(h.db, new Date("2026-04-01T02:30:00Z"), mk(true))).rejects.toThrow();
+    const r = await runJobs(h.db, new Date("2026-04-01T02:45:00Z"), mk(false));
+    expect(r).toContainEqual({ job: "backup", result: "ok" });
+    const l = (await linhas("backup")).filter((x) => x.day === "2026-04-01");
+    expect(l.map((x) => x.status)).toEqual(["error", "ok"]);
+  });
+
+  it("com 3 erros no dia o backup deixa de tentar (teto de custo)", async () => {
+    const store = new MemoryBackupStore();
+    const deps = {
+      reader: null,
+      backup: { databaseUrl: tdb.ownerUrl, key: randomBytes(32), store, pg: pgFalso(true) },
+    };
+    for (const t of ["02:30", "02:45", "03:00"]) {
+      await expect(runJobs(h.db, new Date(`2026-04-02T${t}:00Z`), deps)).rejects.toThrow();
+    }
+    const r = await runJobs(h.db, new Date("2026-04-02T03:15:00Z"), deps);
+    expect(r).toContainEqual({ job: "backup", result: "skipped" });
+    const l = (await linhas("backup")).filter((x) => x.day === "2026-04-02");
+    expect(l.map((x) => x.status)).toEqual(["error", "error", "error"]);
+  });
+
+  it("close_day fecha os dias que ficaram por fechar desde o último ok, no máximo 7", async () => {
+    const sup = await h.db.query<{ id: string }>(
+      `insert into factos.supplement (name, started_on, origin) values ('Teste atraso', '2026-03-20', 'seed') returning id`,
+    );
+    const id = (sup.rows[0] as { id: string }).id;
+    await h.db.query(
+      `insert into factos.supplement_version (supplement_id, valid_from, dose, block)
+       values ($1, '2026-03-20', '1', 'manha')`,
+      [id],
+    );
+    // Um ok antigo, para o teste não depender dos outros deste ficheiro.
+    await h.db.query(
+      "insert into sistema.job_run (job, day, status, finished_at, duration_ms) values ('close_day', '2026-03-01', 'ok', now(), 1)",
+    );
+    const dias = async () =>
+      (
+        await h.db.query<{ day: string }>(
+          "select to_char(day, 'YYYY-MM-DD') as day from factos.intake where supplement_id = $1 order by day",
+          [id],
+        )
+      ).rows.map((x) => x.day);
+    // O último ok é antigo: recupera só os 7 dias antes de 07/04 (06:15 em Lisboa).
+    await runJobs(h.db, new Date("2026-04-07T05:15:00Z"));
+    expect(await dias()).toEqual([
+      "2026-03-31",
+      "2026-04-01",
+      "2026-04-02",
+      "2026-04-03",
+      "2026-04-04",
+      "2026-04-05",
+      "2026-04-06",
+    ]);
+    // 08/04 e 09/04 não correram: o fecho de 10/04 fecha 07/04 a 09/04, sem buracos nem repetições.
+    await runJobs(h.db, new Date("2026-04-10T04:00:00Z"));
+    expect((await dias()).slice(7)).toEqual(["2026-04-07", "2026-04-08", "2026-04-09"]);
   });
 
   it("grava auditoria com o canal job", async () => {

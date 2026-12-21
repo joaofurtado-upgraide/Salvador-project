@@ -64,13 +64,15 @@ const hm = (h: number, m: number): number => h * 60 + m;
 /**
  * Tarefas devidas para o instante dado. Compara a janela de 15 minutos (hora de Lisboa) que
  * contém o instante com a hora de cada tarefa, para tolerar o atraso do cron do Railway.
+ * O backup e o fecho do dia continuam devidos até à tarefa seguinte (recuperação de uma janela
+ * perdida ou falhada); o 'ok' do dia e o teto de erros impedem repetições.
  */
 export function dueJobs(now: Date): JobName[] {
   const { minutos } = lisbonParts(now);
   const janela = Math.floor(minutos / JANELA_MIN) * JANELA_MIN;
   const devidas: JobName[] = [];
-  if (janela === hm(3, 30)) devidas.push("backup");
-  if (janela === hm(5, 0)) devidas.push("close_day");
+  if (janela >= hm(3, 30) && janela < hm(5, 0)) devidas.push("backup");
+  if (janela >= hm(5, 0) && janela < hm(6, 30)) devidas.push("close_day");
   if (janela >= hm(6, 30) && janela <= hm(11, 0)) devidas.push("daily_insight");
   return devidas;
 }
@@ -136,6 +138,37 @@ export interface SyncJobDeps {
 
 /** Tentativas falhadas por dia a partir das quais a frase do dia deixa de ser tentada (custo). */
 const MAX_ERROS_INSIGHT = 3;
+/** O mesmo teto para o backup e o fecho do dia, que repetem dentro da sua janela de recuperação. */
+const MAX_ERROS_DIARIOS = 3;
+/** Máximo de dias perdidos que o fecho do dia recupera (os que não tiveram 'ok' desde o último). */
+const DIAS_FECHO = 7;
+
+/**
+ * Dias a fechar (do mais antigo para ontem). O close_day de um dia D fecha D-1; os dias depois do
+ * último 'ok' ficaram por fechar. Sem nenhum 'ok' antes (instalação nova), só ontem: nunca se criam
+ * 'no_answer' em dias em que o fecho nunca devia ter corrido.
+ */
+async function diasPorFechar(db: Db, day: string): Promise<string[]> {
+  const r = await db.query<{ d: string | null }>(
+    `select to_char(max(day), 'YYYY-MM-DD') as d from sistema.job_run
+      where job = 'close_day' and status = 'ok' and day < $1`,
+    [day],
+  );
+  const ultimo = r.rows[0]?.d ?? null;
+  const limite = addDays(day, -DIAS_FECHO);
+  let d = ultimo === null ? addDays(day, -1) : ultimo > limite ? ultimo : limite;
+  const dias: string[] = [];
+  for (; d < day; d = addDays(d, 1)) dias.push(d);
+  return dias;
+}
+
+async function errosHoje(db: Db, job: JobName, day: string): Promise<number> {
+  const r = await db.query<{ n: number }>(
+    "select count(*)::int as n from sistema.job_run where job = $1 and day = $2 and status = 'error'",
+    [job, day],
+  );
+  return r.rows[0]?.n ?? 0;
+}
 
 /** Uma só linha 'skipped' com este código por dia de Lisboa (senão seriam uma por janela). */
 async function skipNotConfigured(
@@ -387,8 +420,8 @@ async function runDailyInsight(
 
 /**
  * Backup diário. Sem configuração: uma linha 'skipped'/'not_configured' por dia. Com configuração,
- * 'ok' (que encerra o dia) ou 'error' com o código estável. A janela é uma só (03:30): uma falha só
- * se repete no dia seguinte, por isso o alerta é a ausência de 'ok' (get_status mostra o último).
+ * 'ok' (que encerra o dia) ou 'error' com o código estável. Uma falha repete nas janelas seguintes
+ * até às 05:00, no máximo 3 erros por dia; o alerta é a ausência de 'ok' (get_status mostra o último).
  */
 async function runBackupJob(
   db: Db,
@@ -646,9 +679,17 @@ export async function runJobs(
         resultados.push({ job, result: "already_done" });
         continue;
       }
+      if (
+        (job === "backup" || job === "close_day") &&
+        (await errosHoje(db, job, day)) >= MAX_ERROS_DIARIOS
+      ) {
+        log.warn("job.finished", { job, result: "skipped", error_code: "too_many_errors" });
+        resultados.push({ job, result: "skipped" });
+        continue;
+      }
       const inicio = Date.now();
       if (job === "close_day") {
-        // "Sem resposta": o que ficou por responder ontem passa a no_answer.
+        // "Sem resposta": o que ficou por responder até ontem passa a no_answer.
         const ctx = { channel: "job", now } as const;
         const registar = (status: "ok" | "error", error_code?: string) =>
           recordJobRun(db, ctx, {
@@ -660,7 +701,7 @@ export async function runJobs(
             ...(error_code ? { error_code } : {}),
           });
         try {
-          await closeDayIntakes(db, ctx, addDays(day, -1));
+          for (const d of await diasPorFechar(db, day)) await closeDayIntakes(db, ctx, d);
         } catch (erro) {
           await registar("error", errorCode(erro));
           throw erro;
