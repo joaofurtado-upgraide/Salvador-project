@@ -9,6 +9,7 @@ import { runWrite } from "./audit.js";
 import { DomainError } from "./errors.js";
 import { sniffMime, type AcceptedMime } from "./mime.js";
 import { isPasswordProtectedPdf } from "./pdf.js";
+import { LEASE_MINUTES } from "./reading/claim.js";
 import { lisbonDay } from "./time.js";
 import { agora, type Ctx } from "./types.js";
 
@@ -226,8 +227,10 @@ export async function ingestOriginal(
         ];
         let status: DocumentStatus;
         if (principal) {
+          // `for update`: serializa com o recordReading (que bloqueia a mesma linha e conta as
+          // páginas), para uma das duas transações ver sempre a outra.
           const s = await tx.query<{ status: DocumentStatus }>(
-            "select status from factos.document_status where document_id = $1",
+            "select status from factos.document_status where document_id = $1 for update",
             [principal],
           );
           status = s.rows[0]?.status ?? "unread";
@@ -248,6 +251,17 @@ export async function ingestOriginal(
             );
             status = "unread";
             fields.push("document_status");
+          } else if (status === "read_error") {
+            // A página nova dá direito a uma leitura, mesmo com as tentativas esgotadas (também com
+            // o lease expirado de uma leitura abandonada). Com um lease ativo não muda nada: o
+            // recordReading dessa leitura descarta o resultado por faltar esta página.
+            await tx.query(
+              `update sistema.document_read set attempts = 1
+                where document_id = $1
+                  and (finished_at is not null
+                       or started_at < $2::timestamptz - ($3 || ' minutes')::interval)`,
+              [principal, now, String(LEASE_MINUTES)],
+            );
           }
         } else {
           const protegido = mime === "application/pdf" && isPasswordProtectedPdf(i.bytes);

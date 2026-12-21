@@ -139,7 +139,8 @@ export async function readDocument(
       },
     );
     if (gravado.discarded) {
-      // Perdeu o lease (tentativa lenta) ou o documento já foi tratado: o resultado é deitado fora.
+      // Perdeu o lease (tentativa lenta), o documento já foi tratado ou chegou uma página do lote
+      // durante a leitura: o resultado é deitado fora.
       log.warn("document.read_discarded", { result: "discarded" });
       return "discarded";
     }
