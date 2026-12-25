@@ -6,6 +6,19 @@ Guia operacional para o João. Complementa `docs/staging.md` (que descreve o sta
 
 Produção leva **dados reais**. Só se liga depois do setup com o utilizador final e depois da lista de verificação (secção 6).
 
+## Estado (22/12/2026)
+
+Criada por CLI a pedido do João (decisão 9 do `0000-resumo.md`), ainda **sem dados reais**.
+
+- **Nomes.** No Railway os nomes dos serviços e dos buckets são únicos no projeto, por isso em produção são `api-prod`, `jobs-prod`, `Postgres-Busn`, `originais-prod` e `backups`. Onde este guia diz `api`, `jobs` ou `Postgres`, em produção leia-se estes nomes (as referências usam `${{Postgres-Busn.…}}` e `${{originais-prod.…}}`).
+- **Postgres 18** (imagem `postgres-ssl:18`), EU West, criado já com o workspace em Pro: agendas diária, semanal e mensal ativas e **PITR ligado**.
+- **Buckets** `originais-prod` e `backups`, ambos em `ams`.
+- **`api-prod`**: Dockerfile, healthcheck `/health` de 60 s, `ON_FAILURE` com 5 tentativas, volume `/data`, domínio `api-prod-production-66c4fb9a.up.railway.app` (`PUBLIC_HOSTNAMES`). **`jobs-prod`**: Dockerfile, cron `*/15 * * * *`, `NEVER`, volume `/data`. Definições gravadas no serviço com `railway environment edit`.
+- **Variáveis** da secção 2 com `ORIGINAL_STORE=s3` e RAG local. Os segredos foram gerados e enviados pelo stdin, sem passarem por ecrã nem ficheiro. As chaves do conector e dos Atalhos de produção foram entregues ao João fora do repositório; só os hashes estão no Railway.
+- **Falta:** `ANTHROPIC_API_KEY` nos dois serviços (João); Whoop e Oura (secção 2, com as contas reais); confirmar o primeiro backup das 03:30 em `backups` e o ensaio de restauro (secção 5); domínio próprio antes do setup; lista de verificação (secção 6).
+- **Primeiro deploy** (`railway up`, código em `8dba432`): a `api-prod` aplicou as 22 migrações, criou o papel `hh_app`, não correu o seed e arrancou com 31 ferramentas; `/health` 200 e `/mcp` sem chave 401. O `jobs-prod` correu com `index_archive` ok e os outros em `not_configured`.
+- **Ao fazer `railway add` no ambiente production nasce também um serviço vazio** com nome aleatório; a CLI não o deixou apagar ("Unauthorized"). Foi renomeado para `api-prod` e reaproveitado.
+
 ## 1. Criar o ambiente de produção
 
 1. Plano **Railway Pro** (dá backups nativos de volume e PITR; ADR 0003). **Passar a Pro antes de criar a base de dados**: as agendas de backup só nascem ligadas numa base criada com o workspace já em Pro.
