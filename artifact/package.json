@@ -1,0 +1,14 @@
+{
+  "name": "@health-hub/artifact",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Artefacto do Claude com os ecrãs do Health Hub (módulos ES sem build).",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "jsdom": "31.3.0",
+    "vitest": "5.1.2"
+  }
+}

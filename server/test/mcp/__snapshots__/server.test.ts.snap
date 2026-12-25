@@ -1,0 +1,4868 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`tools/list > contrato: snapshot de tools/list (nomes, títulos, anotações, esquemas) 1`] = `
+[
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Grava uma medição feita pelo utilizador (tensão arterial, peso, glicemia, temperatura corporal, frequência cardíaca). Só chamar depois de ele confirmar o que vai ser gravado, com data e hora. Unidades: tensão em mmHg ou cmHg (se ele disser "14/8", enviar unit "cmHg" com 14 e 8: fica gravado 140/80 mmHg e o que foi dito), peso em kg, glicemia em mg/dL, temperatura em °C, frequência cardíaca em bpm. Se faltar measured_at (ISO 8601 com fuso), usa-se o momento atual. Recusa duplicados feitos há menos de 10 minutos. Os valores do mesmo pedido vão numa só chamada, em values (tensão com pulso: pulse_bpm junto): uma confirmação só. Responde com confirmation_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "measured_at": {
+          "description": "Quando a medição foi feita, ISO 8601 com fuso (ex.: 2026-12-14T09:12:00+00:00). Omissão: agora. Não pode estar no futuro.",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+          "type": "string",
+        },
+        "note": {
+          "description": "Nota livre do utilizador sobre a medição (até 500 caracteres). Opcional.",
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string",
+        },
+        "type": {
+          "description": "Tipo de medição: blood_pressure (tensão arterial), weight (peso), glucose (glicemia), body_temperature (temperatura corporal) ou heart_rate (frequência cardíaca).",
+          "enum": [
+            "blood_pressure",
+            "weight",
+            "glucose",
+            "body_temperature",
+            "heart_rate",
+          ],
+          "type": "string",
+        },
+        "values": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "diastolic_mmhg": {
+                      "description": "Pressão diastólica (a baixa), na unidade indicada em unit (mmHg). Ex.: 80.",
+                      "maximum": 160,
+                      "minimum": 30,
+                      "type": "number",
+                    },
+                    "pulse_bpm": {
+                      "description": "Pulso em batimentos por minuto (bpm). Opcional.",
+                      "maximum": 250,
+                      "minimum": 25,
+                      "type": "number",
+                    },
+                    "systolic_mmhg": {
+                      "description": "Pressão sistólica (a alta), na unidade indicada em unit (mmHg). Ex.: 140.",
+                      "maximum": 260,
+                      "minimum": 60,
+                      "type": "number",
+                    },
+                    "unit": {
+                      "const": "mmHg",
+                      "description": "Unidade da tensão: "mmHg" (omissão) ou "cmHg". Se o utilizador disser "14/8", usar "cmHg" e passar 14 e 8: o servidor converte para 140/80 mmHg e guarda o que foi dito.",
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "systolic_mmhg",
+                    "diastolic_mmhg",
+                  ],
+                  "type": "object",
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "diastolic_mmhg": {
+                      "description": "Pressão diastólica (a baixa), na unidade indicada em unit (cmHg). Ex.: 8 em "14/8".",
+                      "maximum": 16,
+                      "minimum": 3,
+                      "type": "number",
+                    },
+                    "pulse_bpm": {
+                      "description": "Pulso em batimentos por minuto (bpm). Opcional.",
+                      "maximum": 250,
+                      "minimum": 25,
+                      "type": "number",
+                    },
+                    "systolic_mmhg": {
+                      "description": "Pressão sistólica (a alta), na unidade indicada em unit (cmHg). Ex.: 14 em "14/8".",
+                      "maximum": 26,
+                      "minimum": 6,
+                      "type": "number",
+                    },
+                    "unit": {
+                      "const": "cmHg",
+                      "description": "Unidade da tensão: "mmHg" (omissão) ou "cmHg". Se o utilizador disser "14/8", usar "cmHg" e passar 14 e 8: o servidor converte para 140/80 mmHg e guarda o que foi dito.",
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "unit",
+                    "systolic_mmhg",
+                    "diastolic_mmhg",
+                  ],
+                  "type": "object",
+                },
+              ],
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kg": {
+                  "description": "Peso em quilogramas (kg).",
+                  "maximum": 400,
+                  "minimum": 20,
+                  "type": "number",
+                },
+              },
+              "required": [
+                "kg",
+              ],
+              "type": "object",
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "mg_dl": {
+                  "description": "Glicemia em mg/dL.",
+                  "maximum": 600,
+                  "minimum": 20,
+                  "type": "number",
+                },
+              },
+              "required": [
+                "mg_dl",
+              ],
+              "type": "object",
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "celsius": {
+                  "description": "Temperatura corporal em graus Celsius (°C).",
+                  "maximum": 45,
+                  "minimum": 30,
+                  "type": "number",
+                },
+              },
+              "required": [
+                "celsius",
+              ],
+              "type": "object",
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "bpm": {
+                  "description": "Frequência cardíaca em batimentos por minuto (bpm).",
+                  "maximum": 250,
+                  "minimum": 25,
+                  "type": "number",
+                },
+              },
+              "required": [
+                "bpm",
+              ],
+              "type": "object",
+            },
+          ],
+          "description": "Valores medidos, conforme o tipo. blood_pressure: systolic_mmhg, diastolic_mmhg, pulse_bpm (opcional) e unit; weight: kg; glucose: mg_dl; body_temperature: celsius; heart_rate: bpm.",
+        },
+      },
+      "required": [
+        "type",
+        "values",
+      ],
+      "type": "object",
+    },
+    "name": "add_measurement",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "confirmation_pt": {
+          "type": "string",
+        },
+        "id": {
+          "type": "string",
+        },
+        "measured_at": {
+          "type": "string",
+        },
+        "note": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "origin": {
+          "enum": [
+            "voz",
+            "atalho",
+            "setup",
+          ],
+          "type": "string",
+        },
+        "original": {
+          "anyOf": [
+            {
+              "additionalProperties": {},
+              "propertyNames": {
+                "type": "string",
+              },
+              "type": "object",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "type": {
+          "enum": [
+            "blood_pressure",
+            "weight",
+            "glucose",
+            "body_temperature",
+            "heart_rate",
+          ],
+          "type": "string",
+        },
+        "values": {
+          "additionalProperties": {
+            "type": "number",
+          },
+          "propertyNames": {
+            "type": "string",
+          },
+          "type": "object",
+        },
+      },
+      "required": [
+        "id",
+        "type",
+        "values",
+        "measured_at",
+        "note",
+        "origin",
+        "original",
+        "confirmation_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Registar medição",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Guarda uma nota no arquivo (texto tal e qual, com fontes opcionais). Só chamar quando o utilizador pede ("guarda isto…") e depois de ele confirmar o texto. Fica no arquivo: nunca é um facto confirmado. Responde com confirmation_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "doctor_id": {
+          "description": "Id do médico a quem a nota diz respeito (opcional).",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "sources": {
+          "description": "Fontes consultadas (até 10), cada uma com título e endereço https.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "description": "Título da fonte.",
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string",
+              },
+              "url": {
+                "description": "Endereço https da fonte.",
+                "format": "uri",
+                "maxLength": 2000,
+                "type": "string",
+              },
+            },
+            "required": [
+              "title",
+              "url",
+            ],
+            "type": "object",
+          },
+          "maxItems": 10,
+          "type": "array",
+        },
+        "text": {
+          "description": "Texto da nota, tal como o utilizador a quer guardar (1 a 5000 caracteres).",
+          "maxLength": 5000,
+          "minLength": 1,
+          "type": "string",
+        },
+        "topic": {
+          "description": "Tema da nota, em poucas palavras.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "text",
+      ],
+      "type": "object",
+    },
+    "name": "add_note",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "confirmation_pt": {
+          "type": "string",
+        },
+        "created_at": {
+          "type": "string",
+        },
+        "id": {
+          "type": "string",
+        },
+        "sources": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+              },
+              "url": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "title",
+              "url",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "topic": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+      },
+      "required": [
+        "id",
+        "created_at",
+        "topic",
+        "sources",
+        "confirmation_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Guardar nota no arquivo",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Acrescenta um suplemento novo (nome, dose, forma, bloco do dia, com ou sem comida, atraso do lembrete). Só chamar depois de o utilizador confirmar a frase "Nome: início, a partir de <data>". Recusa um nome igual ao de um suplemento ativo. Responde com summary_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "description": "Bloco do dia: manha, almoco, jantar ou noite.",
+          "enum": [
+            "manha",
+            "almoco",
+            "jantar",
+            "noite",
+          ],
+          "type": "string",
+        },
+        "dose": {
+          "description": "Dose por toma (ex.: "200 mg", "2 cápsulas").",
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string",
+        },
+        "form": {
+          "description": "Forma (cápsula, comprimido, gotas…).",
+          "maxLength": 60,
+          "minLength": 1,
+          "type": "string",
+        },
+        "name": {
+          "description": "Nome do suplemento (ex.: Magnésio).",
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string",
+        },
+        "reason": {
+          "description": "Motivo, em poucas palavras.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string",
+        },
+        "reminder_delay_min": {
+          "description": "Minutos entre a hora do bloco e o lembrete (15 a 720). Omissão: 60.",
+          "maximum": 720,
+          "minimum": 15,
+          "type": "integer",
+        },
+        "started_on": {
+          "description": "Dia de início, YYYY-MM-DD. Omissão: hoje.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "with_food": {
+          "description": "Tomar com comida (true) ou sem (false). Opcional.",
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "name",
+        "dose",
+        "block",
+      ],
+      "type": "object",
+    },
+    "name": "add_supplement",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "type": "string",
+        },
+        "dose": {
+          "type": "string",
+        },
+        "form": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "id": {
+          "type": "string",
+        },
+        "name": {
+          "type": "string",
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "reminder_delay_min": {
+          "type": "number",
+        },
+        "started_on": {
+          "type": "string",
+        },
+        "summary_pt": {
+          "type": "string",
+        },
+        "with_food": {
+          "type": [
+            "boolean",
+            "null",
+          ],
+        },
+      },
+      "required": [
+        "id",
+        "name",
+        "dose",
+        "form",
+        "block",
+        "with_food",
+        "reminder_delay_min",
+        "reason",
+        "started_on",
+        "summary_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Acrescentar suplemento",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Gera o PDF do dossiê para o médico (só tabelas de dados, cada valor com a origem, sem interpretação) e devolve uma ligação válida 15 minutos (url, expires_at). Não altera nenhum dado clínico: só cria o PDF. Antes, propor as secções com get_dossier_data (medication, supplements, labs, metrics, measurements) e só chamar depois de o utilizador escolher as secções, o período e o médico. A língua vem do pedido, senão do médico (doctor_id), senão pt. Só incluir a ligação num email se o utilizador a pediu. Responde com message_pt.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "doctor_id": {
+          "description": "Id do médico (de get_profile): capa e língua.",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "from": {
+          "description": "Primeiro dia, YYYY-MM-DD. Omissão: 364 dias antes de to.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "language": {
+          "description": "Língua do dossiê: pt, en, es ou fr. Omissão: a do médico (doctor_id), senão pt.",
+          "enum": [
+            "pt",
+            "en",
+            "es",
+            "fr",
+          ],
+          "type": "string",
+        },
+        "patient_name": {
+          "description": "Nome do utilizador para a capa do PDF (não fica na auditoria nem noutra tabela).",
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string",
+        },
+        "sections": {
+          "description": "Secções a incluir: medication, supplements, labs, metrics, measurements. Omissão: todas.",
+          "items": {
+            "enum": [
+              "medication",
+              "supplements",
+              "labs",
+              "metrics",
+              "measurements",
+            ],
+            "type": "string",
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "type": "array",
+        },
+        "specialty": {
+          "description": "Especialidade do médico (ex.: "cardiologia"), só para a capa. Se vier doctor_id, vale a do médico.",
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string",
+        },
+        "to": {
+          "description": "Último dia, YYYY-MM-DD. Omissão: hoje (Europe/Lisbon).",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "build_dossier",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "type": "number",
+        },
+        "dossier_id": {
+          "type": "string",
+        },
+        "expires_at": {
+          "type": "string",
+        },
+        "from": {
+          "type": "string",
+        },
+        "language": {
+          "enum": [
+            "pt",
+            "en",
+            "es",
+            "fr",
+          ],
+          "type": "string",
+        },
+        "message_pt": {
+          "type": "string",
+        },
+        "sections": {
+          "items": {
+            "enum": [
+              "medication",
+              "supplements",
+              "labs",
+              "metrics",
+              "measurements",
+            ],
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "to": {
+          "type": "string",
+        },
+        "url": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "dossier_id",
+        "url",
+        "expires_at",
+        "language",
+        "from",
+        "to",
+        "sections",
+        "bytes",
+        "message_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Gerar dossiê para o médico",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Confirma um documento lido (análises): todos os marcadores sem aviso entram nos dados de uma vez, com origem documento. Os marcadores assinalados (flags no get_document) só entram se o utilizador os aceitar um a um: passa os índices em accept_flagged. Passa o extraction_id que veio no get_document (a extração que o utilizador viu); se o documento foi lido de novo, a confirmação falha e tens de mostrar outra vez. Se flags.probable_duplicate_of existir, diz ao utilizador que parece repetir uma análise já confirmada ANTES de confirmar. Só chamar depois de mostrar o resumo ao utilizador e ele confirmar. Se já estiver confirmado, devolve changed: false sem gravar. Responde com confirmation_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "accept_flagged": {
+          "description": "Índices (0, 1, ...) dos marcadores assinalados que o utilizador aceitou.",
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer",
+          },
+          "maxItems": 1000,
+          "type": "array",
+        },
+        "document_id": {
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "extraction_id": {
+          "description": "Id da extração que o utilizador viu (extraction_id do get_document).",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "document_id",
+        "extraction_id",
+      ],
+      "type": "object",
+    },
+    "name": "confirm_document",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "changed": {
+          "type": "boolean",
+        },
+        "confirmation_pt": {
+          "type": "string",
+        },
+        "document_id": {
+          "type": "string",
+        },
+        "flagged_left_out": {
+          "type": "number",
+        },
+        "markers_confirmed": {
+          "type": "number",
+        },
+        "out_of_range": {
+          "type": "number",
+        },
+      },
+      "required": [
+        "document_id",
+        "changed",
+        "markers_confirmed",
+        "flagged_left_out",
+        "out_of_range",
+        "confirmation_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Confirmar documento",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Frase do dia gerada pela AI para um dia (omissão: hoje). status ready: há frase desse dia. pending: ainda não há; devolve a mais recente anterior, com o seu dia (dizer "de ontem", etc.). none: nunca houve. É uma interpretação da AI (source derivados), não um facto confirmado.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "description": "Dia, YYYY-MM-DD. Omissão: hoje (Europe/Lisbon).",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "get_daily_insight",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "day": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "generated_at": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "model": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "per_metric": {
+          "anyOf": [
+            {
+              "additionalProperties": {},
+              "propertyNames": {
+                "type": "string",
+              },
+              "type": "object",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "requested_day": {
+          "type": "string",
+        },
+        "sentence": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "source": {
+          "const": "derivados",
+          "type": "string",
+        },
+        "status": {
+          "enum": [
+            "ready",
+            "pending",
+            "none",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "status",
+        "requested_day",
+        "day",
+        "sentence",
+        "per_metric",
+        "generated_at",
+        "model",
+        "source",
+      ],
+      "type": "object",
+    },
+    "title": "Frase do dia",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Devolve um documento ou nota: metadados, origem, estado, flags, marcadores e o texto em blocos de 8 000 caracteres (page; text_pages diz quantos há). Nunca devolve o ficheiro. markers_source indica se os marcadores estão confirmados ou extraídos e ainda por confirmar: no segundo caso diz ao utilizador que ainda não os confirmou e usa extraction_id em confirm_document. Marcadores extraídos com flags (por rever) só entram se o utilizador os aceitar: accept_flagged usa o index de cada marcador. Apresenta factos, sem diagnosticar.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Id do documento ou da nota (vem de search_archive ou list_documents).",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "page": {
+          "default": 1,
+          "description": "Bloco de texto (de 8 000 caracteres). Omissão: 1.",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "id",
+      ],
+      "type": "object",
+    },
+    "name": "get_document",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": "string",
+        },
+        "extraction_id": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "filename": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "flags": {
+          "additionalProperties": {},
+          "propertyNames": {
+            "type": "string",
+          },
+          "type": "object",
+        },
+        "id": {
+          "type": "string",
+        },
+        "kind": {
+          "enum": [
+            "document",
+            "note",
+          ],
+          "type": "string",
+        },
+        "language": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "markers": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "collected_on": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "comparator": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "<",
+                      ">",
+                    ],
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "flags": {
+                "items": {
+                  "type": "string",
+                },
+                "type": "array",
+              },
+              "index": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "marker": {
+                "type": "string",
+              },
+              "out_of_range": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "low",
+                      "high",
+                    ],
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "printed_name": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "ref_high": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "ref_low": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "ref_text": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "value_text": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+            },
+            "required": [
+              "index",
+              "marker",
+              "printed_name",
+              "comparator",
+              "flags",
+              "value",
+              "value_text",
+              "unit",
+              "ref_low",
+              "ref_high",
+              "ref_text",
+              "out_of_range",
+              "collected_on",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "markers_source": {
+          "enum": [
+            "confirmados",
+            "extraidos_por_confirmar",
+            "nenhum",
+          ],
+          "type": "string",
+        },
+        "mime_type": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "origin": {
+          "type": "string",
+        },
+        "page_count": {
+          "type": "number",
+        },
+        "status": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "summary_pt": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "tags": {
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "text": {
+          "type": "string",
+        },
+        "text_page": {
+          "type": "number",
+        },
+        "text_pages": {
+          "type": "number",
+        },
+        "title": {
+          "type": "string",
+        },
+        "type": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "type",
+        "date",
+        "origin",
+        "status",
+        "flags",
+        "filename",
+        "mime_type",
+        "page_count",
+        "language",
+        "summary_pt",
+        "tags",
+        "markers_source",
+        "extraction_id",
+        "markers",
+        "text",
+        "text_page",
+        "text_pages",
+      ],
+      "type": "object",
+    },
+    "title": "Ler documento",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Devolve uma ligação para abrir o ficheiro original de um documento (PDF ou fotografia). Se available for false não há ficheiro (documento de demonstração, nota ou armazenamento indisponível): lê message_pt ao utilizador. A ligação pode expirar (expires_at).",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Id do documento (vem de search_archive ou list_documents).",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "id",
+      ],
+      "type": "object",
+    },
+    "name": "get_document_link",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "type": "boolean",
+        },
+        "document_id": {
+          "type": "string",
+        },
+        "expires_at": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "message_pt": {
+          "type": "string",
+        },
+        "url": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+      },
+      "required": [
+        "document_id",
+        "available",
+        "url",
+        "expires_at",
+        "message_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Ligação ao original",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Junta os dados do dossiê para o médico, todos de SQL, cada um com a origem: capa (idade, médico), medicação e suplementos atuais com as mudanças do período, análises por data e laboratório (valor, unidade, referência e estado face à referência do laboratório), Whoop e Oura em médias mensais por métrica e por marca (scores de marca nunca misturados) e medições. Serve para propor as secções ao utilizador antes de build_dossier. Omissão: últimos 12 meses e todas as secções. A língua vem do pedido, senão do médico (doctor_id), senão pt. Só dados: sem interpretação. Se truncated for true, esta resposta foi cortada para caber (ficaram as colheitas e medições mais recentes); o PDF não tem esse corte, só um teto de 5000 medições por tipo e 2000 mudanças de suplementos, e avisa onde o aplica.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "doctor_id": {
+          "description": "Id do médico (de get_profile): capa e língua.",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "from": {
+          "description": "Primeiro dia, YYYY-MM-DD. Omissão: 364 dias antes de to.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "language": {
+          "description": "Língua do dossiê: pt, en, es ou fr. Omissão: a do médico (doctor_id), senão pt.",
+          "enum": [
+            "pt",
+            "en",
+            "es",
+            "fr",
+          ],
+          "type": "string",
+        },
+        "patient_name": {
+          "description": "Nome do utilizador para a capa do PDF (não fica na auditoria nem noutra tabela).",
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string",
+        },
+        "sections": {
+          "description": "Secções a incluir: medication, supplements, labs, metrics, measurements. Omissão: todas.",
+          "items": {
+            "enum": [
+              "medication",
+              "supplements",
+              "labs",
+              "metrics",
+              "measurements",
+            ],
+            "type": "string",
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "type": "array",
+        },
+        "specialty": {
+          "description": "Especialidade do médico (ex.: "cardiologia"), só para a capa. Se vier doctor_id, vale a do médico.",
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string",
+        },
+        "to": {
+          "description": "Último dia, YYYY-MM-DD. Omissão: hoje (Europe/Lisbon).",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "get_dossier_data",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "cover": {
+          "additionalProperties": false,
+          "properties": {
+            "age": {
+              "type": [
+                "number",
+                "null",
+              ],
+            },
+            "doctor": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "clinic": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                    "id": {
+                      "type": "string",
+                    },
+                    "name": {
+                      "type": "string",
+                    },
+                    "specialty": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "specialty",
+                    "clinic",
+                  ],
+                  "type": "object",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "from": {
+              "type": "string",
+            },
+            "generated_on": {
+              "type": "string",
+            },
+            "patient_name": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "specialty": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "to": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "patient_name",
+            "age",
+            "specialty",
+            "doctor",
+            "from",
+            "to",
+            "generated_on",
+          ],
+          "type": "object",
+        },
+        "labs": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "collected_on": {
+                "type": "string",
+              },
+              "lab": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "rows": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "comparator": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "<",
+                            ">",
+                          ],
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "loinc": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                    "marker": {
+                      "type": "string",
+                    },
+                    "origin_document": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                    "ref_high": {
+                      "type": [
+                        "number",
+                        "null",
+                      ],
+                    },
+                    "ref_low": {
+                      "type": [
+                        "number",
+                        "null",
+                      ],
+                    },
+                    "ref_status": {
+                      "enum": [
+                        "low",
+                        "normal",
+                        "high",
+                        "unknown",
+                      ],
+                      "type": "string",
+                    },
+                    "ref_text": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                    "unit": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                    "value": {
+                      "type": [
+                        "number",
+                        "null",
+                      ],
+                    },
+                    "value_text": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                  },
+                  "required": [
+                    "marker",
+                    "loinc",
+                    "value",
+                    "value_text",
+                    "comparator",
+                    "unit",
+                    "ref_low",
+                    "ref_high",
+                    "ref_text",
+                    "ref_status",
+                    "origin_document",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+            },
+            "required": [
+              "collected_on",
+              "lab",
+              "rows",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "language": {
+          "enum": [
+            "pt",
+            "en",
+            "es",
+            "fr",
+          ],
+          "type": "string",
+        },
+        "measurements": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "type": "number",
+              },
+              "rows": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "measured_on": {
+                      "type": "string",
+                    },
+                    "origin": {
+                      "enum": [
+                        "voz",
+                        "atalho",
+                        "setup",
+                      ],
+                      "type": "string",
+                    },
+                    "time": {
+                      "type": "string",
+                    },
+                    "values": {
+                      "additionalProperties": {
+                        "type": "number",
+                      },
+                      "propertyNames": {
+                        "type": "string",
+                      },
+                      "type": "object",
+                    },
+                  },
+                  "required": [
+                    "measured_on",
+                    "time",
+                    "values",
+                    "origin",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "truncated": {
+                "type": "boolean",
+              },
+              "type": {
+                "enum": [
+                  "blood_pressure",
+                  "weight",
+                  "glucose",
+                  "body_temperature",
+                  "heart_rate",
+                ],
+                "type": "string",
+              },
+            },
+            "required": [
+              "type",
+              "count",
+              "truncated",
+              "rows",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "medication": {
+          "additionalProperties": false,
+          "properties": {
+            "changes": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "dose": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                  "name": {
+                    "type": "string",
+                  },
+                  "schedule": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                  "started_on": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                  "stopped_on": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                },
+                "required": [
+                  "name",
+                  "dose",
+                  "schedule",
+                  "started_on",
+                  "stopped_on",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "current": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "dose": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                  "name": {
+                    "type": "string",
+                  },
+                  "schedule": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                  "started_on": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                  "stopped_on": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                },
+                "required": [
+                  "name",
+                  "dose",
+                  "schedule",
+                  "started_on",
+                  "stopped_on",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+          },
+          "required": [
+            "current",
+            "changes",
+          ],
+          "type": "object",
+        },
+        "metrics": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "brand": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "whoop",
+                      "oura",
+                    ],
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "key": {
+                "type": "string",
+              },
+              "kind": {
+                "enum": [
+                  "physical",
+                  "brand_score",
+                ],
+                "type": "string",
+              },
+              "months": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "days_with_data": {
+                      "type": "number",
+                    },
+                    "month": {
+                      "type": "string",
+                    },
+                    "oura": {
+                      "type": [
+                        "number",
+                        "null",
+                      ],
+                    },
+                    "value": {
+                      "type": [
+                        "number",
+                        "null",
+                      ],
+                    },
+                    "whoop": {
+                      "type": [
+                        "number",
+                        "null",
+                      ],
+                    },
+                  },
+                  "required": [
+                    "month",
+                    "whoop",
+                    "oura",
+                    "value",
+                    "days_with_data",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "name": {
+                "type": "string",
+              },
+              "unit": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "key",
+              "name",
+              "unit",
+              "kind",
+              "brand",
+              "months",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "sections": {
+          "items": {
+            "enum": [
+              "medication",
+              "supplements",
+              "labs",
+              "metrics",
+              "measurements",
+            ],
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "supplements": {
+          "additionalProperties": false,
+          "properties": {
+            "changes": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "after": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                  "before": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                  "change_type": {
+                    "enum": [
+                      "start",
+                      "dose",
+                      "time",
+                      "form",
+                      "food",
+                      "reminder",
+                      "stop",
+                      "resume",
+                    ],
+                    "type": "string",
+                  },
+                  "effective_date": {
+                    "type": "string",
+                  },
+                  "field": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                  "supplement": {
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "effective_date",
+                  "supplement",
+                  "change_type",
+                  "field",
+                  "before",
+                  "after",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "changes_truncated": {
+              "type": "boolean",
+            },
+            "current": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "block": {
+                    "type": "string",
+                  },
+                  "dose": {
+                    "type": "string",
+                  },
+                  "form": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                  "name": {
+                    "type": "string",
+                  },
+                  "started_on": {
+                    "type": "string",
+                  },
+                  "with_food": {
+                    "type": [
+                      "boolean",
+                      "null",
+                    ],
+                  },
+                },
+                "required": [
+                  "name",
+                  "dose",
+                  "form",
+                  "with_food",
+                  "block",
+                  "started_on",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+          },
+          "required": [
+            "changes_truncated",
+            "current",
+            "changes",
+          ],
+          "type": "object",
+        },
+        "truncated": {
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "language",
+        "sections",
+        "truncated",
+        "cover",
+      ],
+      "type": "object",
+    },
+    "title": "Dados do dossiê",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Tomas de suplementos por dia e bloco entre duas datas (máximo 92 dias), com o estado de cada uma: taken, not_taken, no_answer, ou pending (devia ter sido tomado mas ainda não há resposta). Traz a aderência em percentagem (tomas feitas sobre o total esperado), por suplemento e no total, calculada no servidor.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "description": "Primeiro dia, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "to": {
+          "description": "Último dia, YYYY-MM-DD (máximo 92 dias de intervalo).",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "from",
+        "to",
+      ],
+      "type": "object",
+    },
+    "name": "get_intakes",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "adherence": {
+          "additionalProperties": false,
+          "properties": {
+            "by_supplement": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected": {
+                    "type": "number",
+                  },
+                  "name": {
+                    "type": "string",
+                  },
+                  "pct": {
+                    "type": [
+                      "number",
+                      "null",
+                    ],
+                  },
+                  "supplement_id": {
+                    "type": "string",
+                  },
+                  "taken": {
+                    "type": "number",
+                  },
+                },
+                "required": [
+                  "pct",
+                  "expected",
+                  "taken",
+                  "supplement_id",
+                  "name",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "expected": {
+              "type": "number",
+            },
+            "taken": {
+              "type": "number",
+            },
+            "total_pct": {
+              "type": [
+                "number",
+                "null",
+              ],
+            },
+          },
+          "required": [
+            "total_pct",
+            "expected",
+            "taken",
+            "by_supplement",
+          ],
+          "type": "object",
+        },
+        "days": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "blocks": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                    },
+                    "label": {
+                      "type": "string",
+                    },
+                    "supplements": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                          },
+                          "status": {
+                            "enum": [
+                              "taken",
+                              "not_taken",
+                              "no_answer",
+                              "pending",
+                            ],
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "name",
+                          "status",
+                        ],
+                        "type": "object",
+                      },
+                      "type": "array",
+                    },
+                    "time": {
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "key",
+                    "label",
+                    "time",
+                    "supplements",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "day": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "day",
+              "blocks",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "from": {
+          "type": "string",
+        },
+        "to": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "from",
+        "to",
+        "days",
+        "adherence",
+      ],
+      "type": "object",
+    },
+    "title": "Tomas",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Marcadores de análises clínicas confirmados pelo utilizador (documentos pendentes nunca aparecem). view=latest devolve o valor mais recente de cada marcador; view=history devolve todos, por marcador e data. Cada linha traz valor, unidade original, valor convertido, referência, se está fora da referência (out_of_range: low ou high, calculado no servidor; ref_status: low, normal, high ou unknown se não há referência numérica, só face ao laboratório), data de colheita, laboratório, documento de origem e variation_pct (variação em % face à colheita anterior do mesmo marcador na mesma unidade, calculada no servidor). Apresenta factos, sem diagnosticar. Se truncated for true, só vieram as colheitas mais recentes que cabem na resposta: pedir por marker ou por from/to.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "description": "Colheita a partir de, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "marker": {
+          "description": "Chave do marcador (ex.: hemoglobina).",
+          "minLength": 1,
+          "type": "string",
+        },
+        "to": {
+          "description": "Colheita até, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "view": {
+          "default": "latest",
+          "description": "latest: valor mais recente de cada marcador; history: todos. Omissão: latest.",
+          "enum": [
+            "latest",
+            "history",
+          ],
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "get_labs",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "number",
+        },
+        "labs": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "collected_on": {
+                "type": "string",
+              },
+              "document_id": {
+                "type": "string",
+              },
+              "lab": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "marker": {
+                "type": "string",
+              },
+              "origin": {
+                "type": "string",
+              },
+              "out_of_range": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "low",
+                      "high",
+                    ],
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "ref_high": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "ref_low": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "ref_status": {
+                "enum": [
+                  "low",
+                  "normal",
+                  "high",
+                  "unknown",
+                ],
+                "type": "string",
+              },
+              "ref_text": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "unit_converted": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "value_converted": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "value_text": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "variation_pct": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+            },
+            "required": [
+              "marker",
+              "value",
+              "value_text",
+              "unit",
+              "value_converted",
+              "unit_converted",
+              "ref_low",
+              "ref_high",
+              "ref_text",
+              "out_of_range",
+              "ref_status",
+              "collected_on",
+              "lab",
+              "document_id",
+              "origin",
+              "variation_pct",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "out_of_range_count": {
+          "type": "number",
+        },
+        "truncated": {
+          "type": "boolean",
+        },
+        "view": {
+          "enum": [
+            "latest",
+            "history",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "view",
+        "count",
+        "out_of_range_count",
+        "truncated",
+        "labs",
+      ],
+      "type": "object",
+    },
+    "title": "Análises",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Medições registadas pelo utilizador (tensão arterial, peso, glicemia, temperatura corporal, frequência cardíaca) de um tipo, por ordem cronológica, com a média de cada campo numérico no período (omissão: últimos 30 dias). Não inclui medições substituídas. Unidades: mmHg, kg, mg/dL, °C, bpm (o sufixo do campo diz a unidade). Máximo de 300 linhas e 90 000 caracteres: se truncated for true, ficaram as mais recentes (reduzir o período).",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "description": "Primeiro dia, YYYY-MM-DD. Omissão: 29 dias antes de to.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "to": {
+          "description": "Último dia, YYYY-MM-DD. Omissão: hoje (Europe/Lisbon).",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "type": {
+          "description": "Tipo de medição.",
+          "enum": [
+            "blood_pressure",
+            "weight",
+            "glucose",
+            "body_temperature",
+            "heart_rate",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "type",
+      ],
+      "type": "object",
+    },
+    "name": "get_measurements",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "number",
+        },
+        "from": {
+          "type": "string",
+        },
+        "measurements": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+              },
+              "measured_at": {
+                "type": "string",
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "origin": {
+                "enum": [
+                  "voz",
+                  "atalho",
+                  "setup",
+                ],
+                "type": "string",
+              },
+              "values": {
+                "additionalProperties": {
+                  "type": "number",
+                },
+                "propertyNames": {
+                  "type": "string",
+                },
+                "type": "object",
+              },
+            },
+            "required": [
+              "id",
+              "measured_at",
+              "values",
+              "origin",
+              "note",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "period_avg": {
+          "additionalProperties": {
+            "type": "number",
+          },
+          "propertyNames": {
+            "type": "string",
+          },
+          "type": "object",
+        },
+        "to": {
+          "type": "string",
+        },
+        "truncated": {
+          "type": "boolean",
+        },
+        "type": {
+          "enum": [
+            "blood_pressure",
+            "weight",
+            "glucose",
+            "body_temperature",
+            "heart_rate",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "type",
+        "from",
+        "to",
+        "count",
+        "measurements",
+        "period_avg",
+        "truncated",
+      ],
+      "type": "object",
+    },
+    "title": "Medições",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Séries de 1 a 6 métricas diárias (Whoop e Oura) entre duas datas, já agregadas no servidor: dia, semana ou mês (auto: até 62 dias por dia, até 366 por semana, acima por mês). Por métrica devolve unidade, a série (valor, valor de cada marca, fonte usada, dias com dados), a média do período, a média dos 30 dias anteriores ("face ao normal"), os dias em falta e os dias em que as marcas divergem. Os scores de marca (Recovery, Readiness, Strain) são separados e nunca se misturam. Traz também as mudanças de suplementos no intervalo, para marcar nos gráficos. Usa sempre estes números, nunca estimativas.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "description": "Primeiro dia, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "granularity": {
+          "default": "auto",
+          "description": "day, week, month ou auto (até 62 dias: dia; até 366: semana; acima: mês). Omissão: auto.",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "auto",
+          ],
+          "type": "string",
+        },
+        "metrics": {
+          "description": "De 1 a 6 chaves de métricas (ver list_metrics).",
+          "items": {
+            "enum": [
+              "hrv",
+              "fc_repouso",
+              "sono_duracao",
+              "sono_tempo_na_cama",
+              "sono_profundo",
+              "sono_rem",
+              "sono_leve",
+              "sono_eficiencia",
+              "freq_respiratoria",
+              "spo2",
+              "temperatura_desvio",
+              "temperatura_pele_whoop",
+              "passos",
+              "energia_total",
+              "whoop_recovery",
+              "whoop_strain",
+              "whoop_sleep_performance",
+              "oura_readiness",
+              "oura_sleep_score",
+              "oura_activity_score",
+            ],
+            "type": "string",
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "type": "array",
+        },
+        "to": {
+          "description": "Último dia, YYYY-MM-DD (máximo 3 anos depois de from).",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "metrics",
+        "from",
+        "to",
+      ],
+      "type": "object",
+    },
+    "name": "get_metrics",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "events": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "change_type": {
+                "enum": [
+                  "start",
+                  "dose",
+                  "time",
+                  "form",
+                  "food",
+                  "reminder",
+                  "stop",
+                  "resume",
+                ],
+                "type": "string",
+              },
+              "effective_date": {
+                "type": "string",
+              },
+              "summary_pt": {
+                "type": "string",
+              },
+              "supplement": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "effective_date",
+              "supplement",
+              "change_type",
+              "summary_pt",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "from": {
+          "type": "string",
+        },
+        "metrics": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "divergent_days": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "granularity": {
+                "enum": [
+                  "day",
+                  "week",
+                  "month",
+                ],
+                "type": "string",
+              },
+              "key": {
+                "type": "string",
+              },
+              "kind": {
+                "enum": [
+                  "physical",
+                  "brand_score",
+                ],
+                "type": "string",
+              },
+              "missing_days": {
+                "type": "number",
+              },
+              "name": {
+                "type": "string",
+              },
+              "period_avg": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "prev_30d_avg": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "series": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "days_with_data": {
+                      "type": "number",
+                    },
+                    "oura": {
+                      "type": [
+                        "number",
+                        "null",
+                      ],
+                    },
+                    "period_start": {
+                      "type": "string",
+                    },
+                    "source_used": {
+                      "enum": [
+                        "whoop",
+                        "oura",
+                        "average",
+                        "mixed",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "type": [
+                        "number",
+                        "null",
+                      ],
+                    },
+                    "whoop": {
+                      "type": [
+                        "number",
+                        "null",
+                      ],
+                    },
+                  },
+                  "required": [
+                    "period_start",
+                    "value",
+                    "whoop",
+                    "oura",
+                    "source_used",
+                    "days_with_data",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "unit": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "key",
+              "name",
+              "unit",
+              "kind",
+              "granularity",
+              "series",
+              "period_avg",
+              "prev_30d_avg",
+              "missing_days",
+              "divergent_days",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "to": {
+          "type": "string",
+        },
+        "truncated": {
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "from",
+        "to",
+        "metrics",
+        "events",
+        "truncated",
+      ],
+      "type": "object",
+    },
+    "title": "Métricas",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Perfil do utilizador (idade calculada, sexo, altura, peso, historial e objetivos), medicação ativa (com include_stopped, também a parada) e médicos (id, nome, especialidade, língua, email, clínica).",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "include_stopped": {
+          "default": false,
+          "description": "Incluir também a medicação parada. Omissão: false.",
+          "type": "boolean",
+        },
+      },
+      "type": "object",
+    },
+    "name": "get_profile",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "doctors": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "clinic": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "email": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "id": {
+                "type": "string",
+              },
+              "language": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "name": {
+                "type": "string",
+              },
+              "specialty": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+            },
+            "required": [
+              "id",
+              "name",
+              "specialty",
+              "language",
+              "email",
+              "clinic",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "medication": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "dose": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "id": {
+                "type": "string",
+              },
+              "name": {
+                "type": "string",
+              },
+              "schedule": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "started_on": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "stopped_on": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+            },
+            "required": [
+              "id",
+              "name",
+              "dose",
+              "schedule",
+              "started_on",
+              "stopped_on",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "type": [
+                    "number",
+                    "null",
+                  ],
+                },
+                "goals": {
+                  "type": [
+                    "string",
+                    "null",
+                  ],
+                },
+                "height_cm": {
+                  "type": [
+                    "number",
+                    "null",
+                  ],
+                },
+                "history": {
+                  "type": [
+                    "string",
+                    "null",
+                  ],
+                },
+                "sex": {
+                  "type": [
+                    "string",
+                    "null",
+                  ],
+                },
+                "updated_at": {
+                  "type": "string",
+                },
+                "weight_kg": {
+                  "type": [
+                    "number",
+                    "null",
+                  ],
+                },
+              },
+              "required": [
+                "age",
+                "sex",
+                "height_cm",
+                "weight_kg",
+                "history",
+                "goals",
+                "updated_at",
+              ],
+              "type": "object",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "stopped": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "dose": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "id": {
+                "type": "string",
+              },
+              "name": {
+                "type": "string",
+              },
+              "schedule": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "started_on": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "stopped_on": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+            },
+            "required": [
+              "id",
+              "name",
+              "dose",
+              "schedule",
+              "started_on",
+              "stopped_on",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+      },
+      "required": [
+        "profile",
+        "medication",
+        "doctors",
+      ],
+      "type": "object",
+    },
+    "title": "Perfil",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Estado do sistema: ligação (connected, needs_relogin, disconnected, not_connected ou disabled), última sincronização e último dia com dados do Whoop e do Oura; se uma ligação estiver em needs_relogin, avisa o utilizador de que é preciso voltar a ligar a marca (o operador corre oauth:connect); se a Oura estiver em disabled, está desligada por configuração ("Oura desligada"): não sincroniza, mas os dados já guardados continuam a valer; último pedido dos Atalhos do iPhone e se estão parados (stale); jobs_heartbeat: último batimento do cron das tarefas agendadas e se parou (stale: mais de 35 minutos sem batimento, ou nunca houve); documentos por ler, pendentes e com erro de leitura; drive_inbox.restore_failed: originais no Drive que não se conseguiram repor depois de várias tentativas (avisa que o operador tem de ver a pasta Originais); última execução de cada tarefa agendada. Usa quando houver dúvidas sobre dados em falta ou desatualizados.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object",
+    },
+    "name": "get_status",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "documents": {
+          "additionalProperties": false,
+          "properties": {
+            "pending": {
+              "type": "number",
+            },
+            "read_error": {
+              "type": "number",
+            },
+            "unread": {
+              "type": "number",
+            },
+          },
+          "required": [
+            "unread",
+            "pending",
+            "read_error",
+          ],
+          "type": "object",
+        },
+        "drive_inbox": {
+          "additionalProperties": false,
+          "properties": {
+            "restore_failed": {
+              "type": "number",
+            },
+          },
+          "required": [
+            "restore_failed",
+          ],
+          "type": "object",
+        },
+        "jobs": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "job": {
+                "type": "string",
+              },
+              "started_at": {
+                "type": "string",
+              },
+              "status": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "job",
+              "status",
+              "started_at",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "jobs_heartbeat": {
+          "additionalProperties": false,
+          "properties": {
+            "last_seen_at": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "stale": {
+              "type": "boolean",
+            },
+          },
+          "required": [
+            "last_seen_at",
+            "stale",
+          ],
+          "type": "object",
+        },
+        "oura": {
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "enum": [
+                "connected",
+                "needs_relogin",
+                "disconnected",
+                "not_connected",
+                "disabled",
+              ],
+              "type": "string",
+            },
+            "last_day_with_data": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "last_sync_at": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "note": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "connection",
+            "last_sync_at",
+            "last_day_with_data",
+          ],
+          "type": "object",
+        },
+        "shortcuts": {
+          "additionalProperties": false,
+          "properties": {
+            "last_seen_at": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "stale": {
+              "type": "boolean",
+            },
+          },
+          "required": [
+            "last_seen_at",
+            "stale",
+          ],
+          "type": "object",
+        },
+        "whoop": {
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "enum": [
+                "connected",
+                "needs_relogin",
+                "disconnected",
+                "not_connected",
+                "disabled",
+              ],
+              "type": "string",
+            },
+            "last_day_with_data": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "last_sync_at": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "note": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "connection",
+            "last_sync_at",
+            "last_day_with_data",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "whoop",
+        "oura",
+        "shortcuts",
+        "jobs_heartbeat",
+        "documents",
+        "drive_inbox",
+        "jobs",
+      ],
+      "type": "object",
+    },
+    "title": "Estado do sistema",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Histórico de mudanças de suplementos (início, dose, horário, forma, paragem, retoma) por data de efeito, com o antes e o depois e uma frase curta em português (summary_pt). Filtra por intervalo e por suplemento. Máximo de 250 linhas e 90 000 caracteres: se truncated for true, ficaram as mais recentes (reduzir o período).",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "description": "Mudanças efetivas a partir de, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "supplement_id": {
+          "description": "Só as mudanças deste suplemento.",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "to": {
+          "description": "Mudanças efetivas até, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "get_supplement_changes",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "changes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "after": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {},
+                    "propertyNames": {
+                      "type": "string",
+                    },
+                    "type": "object",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "before": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {},
+                    "propertyNames": {
+                      "type": "string",
+                    },
+                    "type": "object",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "change_type": {
+                "enum": [
+                  "start",
+                  "dose",
+                  "time",
+                  "form",
+                  "food",
+                  "reminder",
+                  "stop",
+                  "resume",
+                ],
+                "type": "string",
+              },
+              "effective_date": {
+                "type": "string",
+              },
+              "field": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "origin": {
+                "type": "string",
+              },
+              "recorded_at": {
+                "type": "string",
+              },
+              "summary_pt": {
+                "type": "string",
+              },
+              "supplement": {
+                "type": "string",
+              },
+              "supplement_id": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "supplement_id",
+              "supplement",
+              "change_type",
+              "field",
+              "before",
+              "after",
+              "effective_date",
+              "recorded_at",
+              "origin",
+              "summary_pt",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "count": {
+          "type": "number",
+        },
+        "truncated": {
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "count",
+        "changes",
+        "truncated",
+      ],
+      "type": "object",
+    },
+    "title": "Histórico de suplementos",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Suplementos em uso num dia (omissão: hoje), por bloco do dia (manhã, almoço, jantar, noite) e por ordem, com dose, forma, se é com comida, atraso do lembrete, motivo e desde quando tem esta dose/horário. Com include_stopped traz também os parados, com a data em que pararam.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "description": "Dia a consultar, YYYY-MM-DD. Omissão: hoje.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "include_stopped": {
+          "default": false,
+          "description": "Incluir também os suplementos parados. Omissão: false.",
+          "type": "boolean",
+        },
+      },
+      "type": "object",
+    },
+    "name": "get_supplements",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "blocks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string",
+              },
+              "label": {
+                "type": "string",
+              },
+              "supplements": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "dose": {
+                      "type": "string",
+                    },
+                    "form": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                    "id": {
+                      "type": "string",
+                    },
+                    "name": {
+                      "type": "string",
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                    "reminder_delay_min": {
+                      "type": "number",
+                    },
+                    "started_on": {
+                      "type": "string",
+                    },
+                    "version_valid_from": {
+                      "type": "string",
+                    },
+                    "with_food": {
+                      "type": [
+                        "boolean",
+                        "null",
+                      ],
+                    },
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "dose",
+                    "form",
+                    "with_food",
+                    "reminder_delay_min",
+                    "reason",
+                    "started_on",
+                    "version_valid_from",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "time": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "key",
+              "label",
+              "time",
+              "supplements",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "date": {
+          "type": "string",
+        },
+        "stopped": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+              },
+              "name": {
+                "type": "string",
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "stopped_on": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "id",
+              "name",
+              "reason",
+              "stopped_on",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+      },
+      "required": [
+        "date",
+        "blocks",
+      ],
+      "type": "object",
+    },
+    "title": "Suplementos",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Dados do ecrã Hoje: a frase do dia (insight.status ready, pending ou none; é uma interpretação da AI, não um facto) e 4 cartões de métricas (por omissão recuperação, sono, HRV e frequência cardíaca em repouso; o utilizador pode mudá-los com set_today_metrics). Cada cartão traz o último valor até esse dia (dos últimos 7 dias; value_day diz a que dia se refere, útil de manhã quando a noite ainda não sincronizou), a unidade, a fonte, a média dos 30 dias anteriores a value_day e a variação em % (variation_pct) e a diferença absoluta (delta = valor - média), tudo calculado no servidor. Nas métricas que já são desvios (temperatura_desvio) variation_pct vem nulo e vale delta. Sem dados nos últimos 7 dias, value, value_day e variation_pct vêm nulos (sem dados recentes).",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "description": "Dia, YYYY-MM-DD. Omissão: hoje (Europe/Lisbon).",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "get_today",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "cards": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "avg_30d": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "delta": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "key": {
+                "type": "string",
+              },
+              "kind": {
+                "enum": [
+                  "physical",
+                  "brand_score",
+                ],
+                "type": "string",
+              },
+              "name": {
+                "type": "string",
+              },
+              "source": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "whoop",
+                      "oura",
+                      "average",
+                    ],
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "unit": {
+                "type": "string",
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+              "value_day": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "variation_pct": {
+                "type": [
+                  "number",
+                  "null",
+                ],
+              },
+            },
+            "required": [
+              "key",
+              "name",
+              "unit",
+              "kind",
+              "value",
+              "value_day",
+              "source",
+              "avg_30d",
+              "variation_pct",
+              "delta",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "day": {
+          "type": "string",
+        },
+        "insight": {
+          "additionalProperties": false,
+          "properties": {
+            "day": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "generated_at": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "model": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "per_metric": {
+              "anyOf": [
+                {
+                  "additionalProperties": {},
+                  "propertyNames": {
+                    "type": "string",
+                  },
+                  "type": "object",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "requested_day": {
+              "type": "string",
+            },
+            "sentence": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "source": {
+              "const": "derivados",
+              "type": "string",
+            },
+            "status": {
+              "enum": [
+                "ready",
+                "pending",
+                "none",
+              ],
+              "type": "string",
+            },
+          },
+          "required": [
+            "status",
+            "requested_day",
+            "day",
+            "sentence",
+            "per_metric",
+            "generated_at",
+            "model",
+            "source",
+          ],
+          "type": "object",
+        },
+        "metrics_customized": {
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "day",
+        "metrics_customized",
+        "insight",
+        "cards",
+      ],
+      "type": "object",
+    },
+    "title": "Hoje",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Lista documentos (análises, relatórios, fotografias) e notas, do mais recente para o mais antigo. Cada linha traz tipo, data, origem, estado, número de páginas (lotes de fotografias contam como um documento), número de marcadores e quantos estão fora da referência. Filtros: estado, tipo ('nota' para notas), datas. Contagens: markers_source=confirmados vêm das análises confirmadas; extraidos são da leitura automática, ainda por confirmar (diz isso ao utilizador); null: sem marcadores. Se truncated for true, só vieram os mais recentes: filtra por datas.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "description": "Data a partir de, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "status": {
+          "description": "Estado do documento. As notas não têm estado.",
+          "enum": [
+            "unread",
+            "pending",
+            "confirmed",
+            "rejected",
+            "read_error",
+          ],
+          "type": "string",
+        },
+        "to": {
+          "description": "Data até, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "type": {
+          "description": "Tipo: 'nota' ou o tipo do documento (analises, relatorio_medico, receita, exame_imagem, outro).",
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "list_documents",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "number",
+        },
+        "documents": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "type": "string",
+              },
+              "id": {
+                "type": "string",
+              },
+              "kind": {
+                "enum": [
+                  "document",
+                  "note",
+                ],
+                "type": "string",
+              },
+              "marker_count": {
+                "type": "number",
+              },
+              "markers_source": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "confirmados",
+                      "extraidos",
+                    ],
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "origin": {
+                "type": "string",
+              },
+              "out_of_range_count": {
+                "type": "number",
+              },
+              "page_count": {
+                "type": "number",
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "title": {
+                "type": "string",
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+            },
+            "required": [
+              "id",
+              "kind",
+              "title",
+              "date",
+              "type",
+              "origin",
+              "status",
+              "page_count",
+              "marker_count",
+              "out_of_range_count",
+              "markers_source",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "truncated": {
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "count",
+        "truncated",
+        "documents",
+      ],
+      "type": "object",
+    },
+    "title": "Documentos e notas",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Lista as métricas diárias conhecidas (Whoop e Oura): chave, nome, unidade, tipo (physical ou brand_score), regra de fonte em uso, intervalo de dias com dados e se aparece no cartão de hoje. Os scores de marca (Recovery, Readiness, Strain) são separados e nunca se misturam.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object",
+    },
+    "name": "list_metrics",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "metrics": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "available_from": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "available_to": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "key": {
+                "type": "string",
+              },
+              "kind": {
+                "enum": [
+                  "physical",
+                  "brand_score",
+                ],
+                "type": "string",
+              },
+              "name": {
+                "type": "string",
+              },
+              "source_rule": {
+                "type": "string",
+              },
+              "today_card": {
+                "type": "boolean",
+              },
+              "unit": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "key",
+              "name",
+              "unit",
+              "kind",
+              "source_rule",
+              "available_from",
+              "available_to",
+              "today_card",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+      },
+      "required": [
+        "metrics",
+      ],
+      "type": "object",
+    },
+    "title": "Métricas disponíveis",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Regista tomas de suplementos como feitas (taken) ou não feitas (not_taken) para um bloco do dia e/ou para suplementos concretos. Só com block: aplica-se a todos os suplementos do bloco nessa data (omissão: hoje). Para "tomei todos menos o magnésio": chamar com answer=taken e supplement_ids só com os que tomou (get_supplements dá os ids). Só chamar depois de o utilizador confirmar o que vai ser registado. Repetir o mesmo pedido não grava de novo (replayed). not_taken nunca substitui uma toma já registada como feita. Responde com summary_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "description": "taken (tomou) ou not_taken (não tomou).",
+          "enum": [
+            "taken",
+            "not_taken",
+          ],
+          "type": "string",
+        },
+        "block": {
+          "description": "Bloco do dia: manha, almoco, jantar ou noite. Sozinho, aplica-se a todos os suplementos do bloco nessa data.",
+          "enum": [
+            "manha",
+            "almoco",
+            "jantar",
+            "noite",
+          ],
+          "type": "string",
+        },
+        "date": {
+          "description": "Dia, YYYY-MM-DD. Omissão: hoje (hora de Lisboa).",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "supplement_ids": {
+          "description": "Ids dos suplementos (de get_supplements). Serve para "tomei todos menos o magnésio": passar só os que tomou.",
+          "items": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string",
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array",
+        },
+      },
+      "required": [
+        "answer",
+      ],
+      "type": "object",
+    },
+    "name": "log_intake",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "enum": [
+            "taken",
+            "not_taken",
+          ],
+          "type": "string",
+        },
+        "date": {
+          "type": "string",
+        },
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "block": {
+                "type": "string",
+              },
+              "name": {
+                "type": "string",
+              },
+              "status": {
+                "enum": [
+                  "taken",
+                  "not_taken",
+                  "no_answer",
+                ],
+                "type": "string",
+              },
+              "supplement_id": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "supplement_id",
+              "name",
+              "block",
+              "status",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "recorded": {
+          "type": "number",
+        },
+        "replayed": {
+          "type": "boolean",
+        },
+        "summary_pt": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "date",
+        "answer",
+        "recorded",
+        "replayed",
+        "items",
+        "summary_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Registar tomas",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Rejeita um documento lido: nada dele entra nos dados. O ficheiro original e o texto ficam no arquivo. Só chamar depois de o utilizador pedir. Se já estiver rejeitado, devolve changed: false. Responde com confirmation_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "document_id": {
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "document_id",
+      ],
+      "type": "object",
+    },
+    "name": "reject_document",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "changed": {
+          "type": "boolean",
+        },
+        "confirmation_pt": {
+          "type": "string",
+        },
+        "document_id": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "document_id",
+        "changed",
+        "confirmation_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Rejeitar documento",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Pesquisa no arquivo: documentos (análises, relatórios) e notas guardadas, por texto e, quando ligada, também por significado. Ignora acentos; aceita siglas como hs-CRP, LDL ou TSH. Filtros opcionais: tipo ('nota' ou o tipo do documento), datas, médico e especialidade. Máximo 10 resultados, por relevância. Cada resultado traz id, título, data, tipo, origem (laboratório, médico ou nota criada na conversa), estado e um excerto: diz sempre ao utilizador de onde vem a informação. Para números (valores de análises) usa get_labs, não o texto. Para ler o documento todo usa get_document. Os termos são alargados com sinónimos (PCR = hs-CRP, cardiologista = cardiologia). match diz respeito só à parte de texto: all = todos os termos presentes; any = nenhum documento tinha todos, vieram os que têm algum (diz ao utilizador que é aproximado). Termos com - à frente são excluídos. snippet_source=resumo: o excerto é o resumo gerado pela AI e não texto do documento. retrieval=hybrid: a pesquisa foi por significado além do texto (acha paráfrases, outra língua e sinónimos); snippet_source=pedaço: o documento veio por significado e o excerto é o pedaço mais próximo, sem o termo exato (diz ao utilizador que é aproximado). retrieval=text: só texto. via=significado: só a pesquisa por significado trouxe este resultado, é uma correspondência aproximada (o termo pode não estar no documento, e o excerto pode ser o resumo da AI ou o título): diz sempre ao utilizador, ao responder, que é aproximado. via=texto: o texto do documento corresponde.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "doctor": {
+          "description": "Parte do nome do médico (ex.: Cardio).",
+          "minLength": 1,
+          "type": "string",
+        },
+        "from": {
+          "description": "Data do documento ou da nota a partir de, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "limit": {
+          "default": 10,
+          "description": "Número máximo de resultados (1 a 10). Omissão: 10.",
+          "maximum": 10,
+          "minimum": 1,
+          "type": "integer",
+        },
+        "query": {
+          "description": "Texto a procurar (palavras, siglas como hs-CRP, frases entre aspas). Ignora acentos e maiúsculas.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string",
+        },
+        "specialty": {
+          "description": "Especialidade (ex.: cardiologia).",
+          "minLength": 1,
+          "type": "string",
+        },
+        "to": {
+          "description": "Data do documento ou da nota até, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "type": {
+          "description": "Tipo: 'nota' para notas, ou o tipo do documento (analises, relatorio_medico, receita, exame_imagem, outro).",
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "query",
+      ],
+      "type": "object",
+    },
+    "name": "search_archive",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "number",
+        },
+        "match": {
+          "enum": [
+            "all",
+            "any",
+          ],
+          "type": "string",
+        },
+        "query": {
+          "type": "string",
+        },
+        "results": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "type": "string",
+              },
+              "id": {
+                "type": "string",
+              },
+              "kind": {
+                "enum": [
+                  "document",
+                  "note",
+                ],
+                "type": "string",
+              },
+              "origin": {
+                "type": "string",
+              },
+              "snippet": {
+                "type": "string",
+              },
+              "snippet_source": {
+                "enum": [
+                  "texto",
+                  "resumo",
+                  "pedaço",
+                ],
+                "type": "string",
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "title": {
+                "type": "string",
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "via": {
+                "enum": [
+                  "texto",
+                  "significado",
+                ],
+                "type": "string",
+              },
+            },
+            "required": [
+              "id",
+              "kind",
+              "title",
+              "date",
+              "type",
+              "origin",
+              "status",
+              "snippet",
+              "snippet_source",
+              "via",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "retrieval": {
+          "enum": [
+            "text",
+            "hybrid",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "query",
+        "match",
+        "retrieval",
+        "count",
+        "results",
+      ],
+      "type": "object",
+    },
+    "title": "Pesquisar no arquivo",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Muda a hora de um bloco do dia dos suplementos (manha, almoco, jantar, noite), em HH:MM, hora de Lisboa. Só chamar depois de o utilizador confirmar o bloco e a nova hora. Responde com summary_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "description": "Bloco do dia: manha, almoco, jantar ou noite.",
+          "enum": [
+            "manha",
+            "almoco",
+            "jantar",
+            "noite",
+          ],
+          "type": "string",
+        },
+        "time": {
+          "description": "Hora do bloco em HH:MM, hora de Lisboa (ex.: 13:00).",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "block",
+        "time",
+      ],
+      "type": "object",
+    },
+    "name": "set_block_time",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "type": "string",
+        },
+        "label": {
+          "type": "string",
+        },
+        "summary_pt": {
+          "type": "string",
+        },
+        "time": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "block",
+        "label",
+        "time",
+        "summary_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Mudar a hora de um bloco",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Define que fonte (average, whoop ou oura) vale para uma métrica física que as duas marcas medem (chaves de list_metrics com kind physical). Scores de marca (Recovery, Readiness, Strain, etc.) não admitem escolha. Recalcula os dias já guardados, sem voltar a pedir às marcas. Só chamar depois de o utilizador confirmar a métrica e a fonte. Responde com summary_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "metric": {
+          "description": "Chave da métrica física comparável (de list_metrics), por exemplo hrv.",
+          "minLength": 1,
+          "type": "string",
+        },
+        "source": {
+          "description": "Fonte a usar: average, whoop ou oura.",
+          "enum": [
+            "average",
+            "whoop",
+            "oura",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "metric",
+        "source",
+      ],
+      "type": "object",
+    },
+    "name": "set_metric_source",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "days_changed": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer",
+        },
+        "metric": {
+          "type": "string",
+        },
+        "previous_source": {
+          "enum": [
+            "average",
+            "whoop",
+            "oura",
+          ],
+          "type": "string",
+        },
+        "source": {
+          "enum": [
+            "average",
+            "whoop",
+            "oura",
+          ],
+          "type": "string",
+        },
+        "summary_pt": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "metric",
+        "source",
+        "previous_source",
+        "days_changed",
+        "summary_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Escolher a fonte de uma métrica",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Define as 4 métricas (chaves de list_metrics, sem repetir) que o ecrã Hoje mostra, pela ordem dos cartões. Só chamar depois de o utilizador confirmar a escolha. Se já for essa a escolha, não grava (changed: false). Responde com summary_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "metrics": {
+          "description": "Exatamente 4 chaves de métricas diferentes (ver list_metrics), pela ordem dos cartões.",
+          "items": {
+            "enum": [
+              "hrv",
+              "fc_repouso",
+              "sono_duracao",
+              "sono_tempo_na_cama",
+              "sono_profundo",
+              "sono_rem",
+              "sono_leve",
+              "sono_eficiencia",
+              "freq_respiratoria",
+              "spo2",
+              "temperatura_desvio",
+              "temperatura_pele_whoop",
+              "passos",
+              "energia_total",
+              "whoop_recovery",
+              "whoop_strain",
+              "whoop_sleep_performance",
+              "oura_readiness",
+              "oura_sleep_score",
+              "oura_activity_score",
+            ],
+            "type": "string",
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+        },
+      },
+      "required": [
+        "metrics",
+      ],
+      "type": "object",
+    },
+    "name": "set_today_metrics",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "changed": {
+          "type": "boolean",
+        },
+        "metrics": {
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "summary_pt": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "changed",
+        "metrics",
+        "summary_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Escolher as métricas do ecrã Hoje",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Para um suplemento a partir de stopped_on (omissão: hoje): deixa de aparecer a partir desse dia e o histórico fica. Só chamar depois de o utilizador confirmar "Nome: parado, a partir de <data>". Se já estiver parado, devolve o estado sem gravar. Responde com summary_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Id do suplemento (de get_supplements).",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "reason": {
+          "description": "Motivo de parar.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string",
+        },
+        "stopped_on": {
+          "description": "Primeiro dia sem o suplemento, YYYY-MM-DD. Omissão: hoje.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "id",
+      ],
+      "type": "object",
+    },
+    "name": "stop_supplement",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "already_stopped": {
+          "type": "boolean",
+        },
+        "id": {
+          "type": "string",
+        },
+        "name": {
+          "type": "string",
+        },
+        "stopped_on": {
+          "type": "string",
+        },
+        "summary_pt": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "id",
+        "name",
+        "stopped_on",
+        "already_stopped",
+        "summary_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Parar suplemento",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Atualiza o perfil (data de nascimento, sexo, altura, peso, historial, objetivos) e a medicação: medication_add acrescenta, medication_stop pára (com o id de get_profile); nada é apagado. Só chamar depois de o utilizador confirmar o que vai ser gravado. Se nada mudar, não grava (changed: false). Responde com summary_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "birth_date": {
+          "description": "Data de nascimento, YYYY-MM-DD.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "goals": {
+          "description": "Objetivos de saúde, em texto.",
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string",
+        },
+        "height_cm": {
+          "description": "Altura em cm.",
+          "maximum": 260,
+          "minimum": 30,
+          "type": "number",
+        },
+        "history": {
+          "description": "Historial clínico, em texto.",
+          "maxLength": 5000,
+          "minLength": 1,
+          "type": "string",
+        },
+        "medication_add": {
+          "description": "Medicação a acrescentar (nunca substitui a existente).",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "dose": {
+                "description": "Dose (ex.: "5 mg").",
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string",
+              },
+              "name": {
+                "description": "Nome do medicamento.",
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string",
+              },
+              "schedule": {
+                "description": "Horário (ex.: "de manhã").",
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string",
+              },
+              "started_on": {
+                "description": "Dia de início, YYYY-MM-DD (opcional).",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string",
+              },
+            },
+            "required": [
+              "name",
+              "dose",
+              "schedule",
+            ],
+            "type": "object",
+          },
+          "maxItems": 20,
+          "type": "array",
+        },
+        "medication_stop": {
+          "description": "Medicação a parar (fica no histórico, nunca é apagada).",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "description": "Id do medicamento (de get_profile).",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string",
+              },
+              "stopped_on": {
+                "description": "Dia em que parou, YYYY-MM-DD. Omissão: hoje.",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string",
+              },
+            },
+            "required": [
+              "id",
+            ],
+            "type": "object",
+          },
+          "maxItems": 20,
+          "type": "array",
+        },
+        "sex": {
+          "description": "Sexo (texto curto).",
+          "maxLength": 40,
+          "minLength": 1,
+          "type": "string",
+        },
+        "weight_kg": {
+          "description": "Peso em kg.",
+          "maximum": 500,
+          "minimum": 2,
+          "type": "number",
+        },
+      },
+      "type": "object",
+    },
+    "name": "update_profile",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "changed": {
+          "type": "boolean",
+        },
+        "changed_fields": {
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "medication_added": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "dose": {
+                "type": "string",
+              },
+              "id": {
+                "type": "string",
+              },
+              "name": {
+                "type": "string",
+              },
+              "schedule": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "id",
+              "name",
+              "dose",
+              "schedule",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "medication_stopped": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+              },
+              "name": {
+                "type": "string",
+              },
+              "stopped_on": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "id",
+              "name",
+              "stopped_on",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "summary_pt": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "changed",
+        "changed_fields",
+        "medication_added",
+        "medication_stopped",
+        "summary_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Atualizar perfil",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Altera a dose, a forma, o bloco do dia, o com/sem comida ou o atraso do lembrete de um suplemento, a partir de effective_from (omissão: hoje; 'a partir de amanhã' é o dia seguinte). Cria uma versão nova e regista a mudança no histórico; nada do passado é apagado. Só chamar depois de o utilizador confirmar "Nome: antes → depois, a partir de <data>". Se nada mudar, não grava (changed: false). Responde com summary_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "description": "Novo bloco do dia. Bloco do dia: manha, almoco, jantar ou noite.",
+          "enum": [
+            "manha",
+            "almoco",
+            "jantar",
+            "noite",
+          ],
+          "type": "string",
+        },
+        "dose": {
+          "description": "Nova dose por toma.",
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string",
+        },
+        "effective_from": {
+          "description": "Dia em que a mudança começa a valer, YYYY-MM-DD. Omissão: hoje. 'Amanhã' é o dia seguinte.",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+          "type": "string",
+        },
+        "form": {
+          "description": "Nova forma.",
+          "maxLength": 60,
+          "minLength": 1,
+          "type": "string",
+        },
+        "id": {
+          "description": "Id do suplemento (de get_supplements).",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "reminder_delay_min": {
+          "description": "Novo atraso do lembrete em minutos (15 a 720).",
+          "maximum": 720,
+          "minimum": 15,
+          "type": "integer",
+        },
+        "with_food": {
+          "description": "Passa a ser tomado com comida (true) ou sem (false).",
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "id",
+      ],
+      "type": "object",
+    },
+    "name": "update_supplement",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "changed": {
+          "type": "boolean",
+        },
+        "id": {
+          "type": "string",
+        },
+        "name": {
+          "type": "string",
+        },
+        "summary_pt": {
+          "type": "string",
+        },
+        "version": {
+          "additionalProperties": false,
+          "properties": {
+            "block": {
+              "type": "string",
+            },
+            "dose": {
+              "type": "string",
+            },
+            "form": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "reminder_delay_min": {
+              "type": "number",
+            },
+            "valid_from": {
+              "type": "string",
+            },
+            "valid_to": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "with_food": {
+              "type": [
+                "boolean",
+                "null",
+              ],
+            },
+          },
+          "required": [
+            "valid_from",
+            "valid_to",
+            "dose",
+            "form",
+            "block",
+            "with_food",
+            "reminder_delay_min",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "id",
+        "name",
+        "changed",
+        "version",
+        "summary_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Alterar suplemento",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Guarda um documento (PDF de análises ou fotografia) no Health Hub, tal como chegou, para ser lido a seguir. Vem do botão + do ecrã, que entrega o ficheiro em content_base64. Só chamar quando o utilizador escolheu o ficheiro. Se o mesmo ficheiro já existir, devolve o existente (duplicate: true) sem gravar de novo. Responde com confirmation_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "content_base64": {
+          "description": "Conteúdo do ficheiro em base64 (até 16 MiB). Vem do ficheiro escolhido no ecrã.",
+          "maxLength": 22369624,
+          "minLength": 1,
+          "type": "string",
+        },
+        "filename": {
+          "description": "Nome do ficheiro, como o utilizador o tem.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string",
+        },
+        "mime_type": {
+          "description": "Tipo do ficheiro (application/pdf, image/jpeg, image/png, image/webp, image/heic, image/heif).",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "filename",
+        "mime_type",
+        "content_base64",
+      ],
+      "type": "object",
+    },
+    "name": "upload_document",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "confirmation_pt": {
+          "type": "string",
+        },
+        "document_id": {
+          "type": "string",
+        },
+        "duplicate": {
+          "type": "boolean",
+        },
+        "status": {
+          "enum": [
+            "unread",
+            "pending",
+            "confirmed",
+            "rejected",
+            "read_error",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "document_id",
+        "status",
+        "duplicate",
+        "confirmation_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Guardar documento",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Guarda um médico (nome, especialidade, língua pt/en/es/fr, email, clínica). O mesmo nome com a mesma especialidade (sem contar acentos nem maiúsculas) atualiza o médico existente em vez de criar outro; para corrigir um já guardado, passar o id de get_profile. Os campos omitidos ficam como estão. Nada é apagado. Só chamar depois de o utilizador confirmar o que vai ser gravado. Responde com summary_pt: ler essa frase ao utilizador.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "clinic": {
+          "description": "Clínica ou hospital.",
+          "maxLength": 160,
+          "minLength": 1,
+          "type": "string",
+        },
+        "email": {
+          "description": "Email do médico.",
+          "format": "email",
+          "maxLength": 254,
+          "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+          "type": "string",
+        },
+        "id": {
+          "description": "Id do médico (de get_profile), para corrigir um já guardado.",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "language": {
+          "description": "Língua do médico para o dossiê e o email: pt, en, es ou fr.",
+          "enum": [
+            "pt",
+            "en",
+            "es",
+            "fr",
+          ],
+          "type": "string",
+        },
+        "name": {
+          "description": "Nome do médico (ex.: "Dra. Ana Silva").",
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string",
+        },
+        "specialty": {
+          "description": "Especialidade (ex.: "cardiologia").",
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "name",
+      ],
+      "type": "object",
+    },
+    "name": "upsert_doctor",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "changed": {
+          "type": "boolean",
+        },
+        "changed_fields": {
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "created": {
+          "type": "boolean",
+        },
+        "doctor": {
+          "additionalProperties": false,
+          "properties": {
+            "clinic": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "email": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "id": {
+              "type": "string",
+            },
+            "language": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "name": {
+              "type": "string",
+            },
+            "specialty": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+          },
+          "required": [
+            "id",
+            "name",
+            "specialty",
+            "language",
+            "email",
+            "clinic",
+          ],
+          "type": "object",
+        },
+        "id": {
+          "type": "string",
+        },
+        "summary_pt": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "id",
+        "created",
+        "changed",
+        "changed_fields",
+        "doctor",
+        "summary_pt",
+      ],
+      "type": "object",
+    },
+    "title": "Guardar médico",
+  },
+]
+`;

@@ -1,0 +1,300 @@
+{
+  "mode": "text",
+  "questions": 55,
+  "answerable": 35,
+  "unanswerable": 20,
+  "metrics": {
+    "hit_at_1": 0.8,
+    "recall_at_1": 0.539,
+    "recall_at_5": 0.7286,
+    "recall_at_10": 0.7571,
+    "mrr": 0.8103,
+    "no_answer_false_positive_rate": 0.55
+  },
+  "failed": [
+    {
+      "id": "q01",
+      "query": "hs-CRP",
+      "expected": [
+        "d02",
+        "d03",
+        "d12"
+      ],
+      "reason": "missed",
+      "first_relevant_rank": 1,
+      "returned": [
+        "d02",
+        "d12"
+      ]
+    },
+    {
+      "id": "q07",
+      "query": "colonoscopia",
+      "expected": [
+        "d09"
+      ],
+      "reason": "missed",
+      "first_relevant_rank": null,
+      "returned": []
+    },
+    {
+      "id": "q08",
+      "query": "o médico dos olhos",
+      "expected": [
+        "d05",
+        "d23"
+      ],
+      "reason": "missed",
+      "first_relevant_rank": null,
+      "returned": [
+        "d10",
+        "d07",
+        "d01"
+      ]
+    },
+    {
+      "id": "q09",
+      "query": "problemas de pele",
+      "expected": [
+        "d06",
+        "d07"
+      ],
+      "reason": "missed",
+      "first_relevant_rank": null,
+      "returned": []
+    },
+    {
+      "id": "q10",
+      "query": "ressonância magnética ao joelho",
+      "expected": [
+        "d16",
+        "d17"
+      ],
+      "reason": "missed",
+      "first_relevant_rank": 1,
+      "returned": [
+        "d16"
+      ]
+    },
+    {
+      "id": "q15",
+      "query": "notas para a consulta do cardiologista",
+      "expected": [
+        "d18"
+      ],
+      "reason": "missed",
+      "first_relevant_rank": 9,
+      "returned": [
+        "d01",
+        "d02",
+        "d06",
+        "d04",
+        "d03"
+      ]
+    },
+    {
+      "id": "q16",
+      "query": "ressonar à noite",
+      "expected": [
+        "d04",
+        "d15"
+      ],
+      "reason": "missed",
+      "first_relevant_rank": 1,
+      "returned": [
+        "d04"
+      ]
+    },
+    {
+      "id": "q18",
+      "query": "kidney stones",
+      "expected": [
+        "d08"
+      ],
+      "reason": "missed",
+      "first_relevant_rank": null,
+      "returned": []
+    },
+    {
+      "id": "q20",
+      "query": "knee pain",
+      "expected": [
+        "d16",
+        "d17"
+      ],
+      "reason": "missed",
+      "first_relevant_rank": 1,
+      "returned": [
+        "d17"
+      ]
+    },
+    {
+      "id": "q21",
+      "query": "thyroid",
+      "expected": [
+        "d03",
+        "d13"
+      ],
+      "reason": "missed",
+      "first_relevant_rank": 1,
+      "returned": [
+        "d13"
+      ]
+    },
+    {
+      "id": "q25",
+      "query": "dieta mediterrânica",
+      "expected": [
+        "d22",
+        "d25"
+      ],
+      "reason": "missed",
+      "first_relevant_rank": 1,
+      "returned": [
+        "d25"
+      ]
+    },
+    {
+      "id": "q26",
+      "query": "salt intake",
+      "expected": [
+        "d08",
+        "d22",
+        "d25"
+      ],
+      "reason": "missed",
+      "first_relevant_rank": 1,
+      "returned": [
+        "d25"
+      ]
+    },
+    {
+      "id": "q35",
+      "query": "problemas de coração",
+      "expected": [
+        "d01",
+        "d02"
+      ],
+      "reason": "missed",
+      "first_relevant_rank": null,
+      "returned": []
+    },
+    {
+      "id": "n01",
+      "query": "vacina da febre amarela",
+      "expected": [],
+      "reason": "false_positive",
+      "first_relevant_rank": null,
+      "returned": [
+        "d03",
+        "d21"
+      ]
+    },
+    {
+      "id": "n02",
+      "query": "consulta no dentista",
+      "expected": [],
+      "reason": "false_positive",
+      "first_relevant_rank": null,
+      "returned": [
+        "d04",
+        "d01",
+        "d03",
+        "d22",
+        "d15"
+      ]
+    },
+    {
+      "id": "n05",
+      "query": "electroencephalogram result",
+      "expected": [],
+      "reason": "false_positive",
+      "first_relevant_rank": null,
+      "returned": [
+        "d09"
+      ]
+    },
+    {
+      "id": "n07",
+      "query": "tratamento para a depressão",
+      "expected": [],
+      "reason": "false_positive",
+      "first_relevant_rank": null,
+      "returned": [
+        "d16",
+        "d10"
+      ]
+    },
+    {
+      "id": "n09",
+      "query": "fratura do pulso",
+      "expected": [],
+      "reason": "false_positive",
+      "first_relevant_rank": null,
+      "returned": [
+        "d24"
+      ]
+    },
+    {
+      "id": "n10",
+      "query": "hearing test",
+      "expected": [],
+      "reason": "false_positive",
+      "first_relevant_rank": null,
+      "returned": [
+        "d02"
+      ]
+    },
+    {
+      "id": "n13",
+      "query": "mammography screening",
+      "expected": [],
+      "reason": "false_positive",
+      "first_relevant_rank": null,
+      "returned": [
+        "d09",
+        "d23"
+      ]
+    },
+    {
+      "id": "n14",
+      "query": "teste de covid",
+      "expected": [],
+      "reason": "false_positive",
+      "first_relevant_rank": null,
+      "returned": [
+        "d02"
+      ]
+    },
+    {
+      "id": "n16",
+      "query": "psychiatry referral",
+      "expected": [],
+      "reason": "false_positive",
+      "first_relevant_rank": null,
+      "returned": [
+        "d23"
+      ]
+    },
+    {
+      "id": "n18",
+      "query": "bone density scan",
+      "expected": [],
+      "reason": "false_positive",
+      "first_relevant_rank": null,
+      "returned": [
+        "d17"
+      ]
+    },
+    {
+      "id": "n19",
+      "query": "medicação para a asma",
+      "expected": [],
+      "reason": "false_positive",
+      "first_relevant_rank": null,
+      "returned": [
+        "d01"
+      ]
+    }
+  ]
+}

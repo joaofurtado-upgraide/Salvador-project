@@ -1,0 +1,12 @@
+.git
+.superpowers
+.env
+.env.*
+!.env.example
+node_modules
+**/node_modules
+**/dist
+coverage
+docs
+*.pdf
+server/.tmp

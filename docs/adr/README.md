@@ -19,6 +19,7 @@ Plano (decisão de 14/12/2026): MVP validado num ambiente de staging, com o iPho
 | 0006 | Atalhos do iPhone (suplementos e upload) | Proposta |
 | 0007 | Artefacto: ecrãs, acesso ao servidor e modo demo | Aceite (MVP em staging, sem demo) |
 | [0008](0008-armazenamento-originais.md) | Armazenamento dos originais: Google Drive (Workspace do utilizador) vs bucket | Aceite (R2 a reavaliar) |
+| [0009](0009-ux-autenticacao.md) | Autenticação e confirmações vistas pela experiência de uso (chave fixa, OAuth com Google, conector do Drive, voz) | Aceite |
 | [perguntas-salvador.md](perguntas-salvador.md) | Perguntas para o Salvador, de todos os ADR, sem duplicados e por tema | Proposta |
 
 ## Modelo

@@ -46,7 +46,7 @@ MVP validado num ambiente **staging** no Railway, no iPhone e na conta Claude do
 ## Regras do produto que o código tem de respeitar
 
 - **Brain em duas camadas.** O `arquivo` só acrescenta (tudo tal e qual). Os `factos` só têm o que ele confirmou. Interpretações da AI (como a frase do dia) ficam em `derivados`, nunca em factos.
-- **Nada muda sem confirmação.** Ferramentas de leitura têm `readOnlyHint`. Cada escrita é uma ferramenta própria, configurada como "Always ask".
+- **Nada muda sem confirmação.** Ferramentas de leitura têm `readOnlyHint`. Cada escrita é uma ferramenta própria, configurada como "Always ask" (exceto o `build_dossier`, que só grava um derivado regenerável: "Always allow", ADR 0009).
 - **Factos, não diagnósticos.** O dossiê para o médico só leva dados em tabelas, cada um com a origem.
 - **Valores numéricos vêm de SQL, não do RAG.** O RAG (híbrido, dentro do projeto) serve o texto livre do arquivo.
 - **Scores de marca não se misturam.** Recovery, Readiness e Strain ficam separados. A média só se aplica a medidas físicas comparáveis, e a temperatura entra como desvio.

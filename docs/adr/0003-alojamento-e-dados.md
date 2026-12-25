@@ -110,6 +110,8 @@ O volume é dez vezes mais caro, prende os ficheiros a um serviço e mistura dad
 
 > **Atualização 2026-12-14 (ADR 0008):** proposta, por aceitar. Se o Google Workspace do utilizador avançar, os originais passam a viver num Drive partilhado desse Workspace e o bucket do Railway deixa de os guardar. A camada 3 da encriptação (age nos originais) deixa de se aplicar ao armazenamento principal: no Drive ficam legíveis para ele, com a encriptação da Google. Mantêm-se a cópia diária encriptada para o R2 (linha 4 dos backups, agora a partir do Drive), o `sha256` como identidade do original e tudo o resto. A tabela `document` ganha `drive_file_id` e `drive_revision_id`. Sem Workspace, este ADR vale como está.
 
+> **Atualização 2026-12-17 (verificação de operação):** o Config as Code do Railway (`railway.json`) deixa de ser lido a 01/01/2027, os logs ficam guardados 90 dias em todos os planos, e a retenção dos backups nativos é em dias (6, 27 e 89), não em número de cópias. Factos, fontes e propostas na secção "Verificação de operação no Railway (17/12/2026)".
+
 **Opção A: Railway (EU West, Amesterdão) com Postgres e Storage Bucket, mais uma cópia diária encriptada por nós para Cloudflare R2 com jurisdição UE.** Plano Hobby para a demo (dados fictícios); **plano Pro antes de entrar o primeiro dado real**.
 
 Porquê: é a opção com menos risco para o prazo, é a que o documento já assume, e os pontos fracos que encontrámos (backups presos à plataforma, sem garantias contratuais para dados de saúde) resolvem-se com medidas nossas que seriam necessárias em qualquer das outras opções. Tudo o que usamos é portátil (contentor Docker, Postgres, API S3): mudar de fornecedor é um `pg_restore` e uma cópia de bucket.
@@ -129,11 +131,13 @@ Tudo na região `europe-west4-drams3a`. Um ambiente `production` para os dados r
 
 ### Tarefas agendadas
 
+> **Atualização (16/12/2026):** o backup passou para as **03:30** (spec da iteração 4, INF-7). Também é diário, cifrado com AES-256-GCM e vai para um bucket S3 próprio (`backups/AAAA/MM/DD.dump.enc`), com 30 diários e 12 mensais. Ver `docs/producao.md`.
+
 Um único serviço `jobs` corre de 15 em 15 minutos (`*/15 * * * *`, UTC; o mínimo do Railway é 5 minutos) e decide o que há para fazer pela hora de **Europe/Lisbon**. Assim a mudança de hora (Lisboa é UTC no inverno e UTC+1 no verão) não obriga a mexer em crontabs. A maior parte das execuções não tem nada para fazer e termina em segundos. O horário de sincronização é o do ADR 0004.
 
 | Tarefa | Hora local | Nota |
 |---|---|---|
-| Backup externo | 03:45 | Ver "Backups" |
+| Backup externo | 03:45 (03:30 desde 16/12/2026, ver nota) | Ver "Backups" |
 | Fecho do dia anterior (Whoop/Oura) | 05:00 | Strain, ciclo e atividade da véspera |
 | Janela da manhã (Whoop/Oura) | 06:30 a 11:00, de 15 em 15 minutos | Procura o sono e o Recovery/Readiness da noite; pára quando as duas marcas os entregarem |
 | Frase do dia | Na execução em que a noite fica completa; o mais tardar às 11:00, com o que houver | Substitui a tarefa fixa das 7h: a essa hora os dados da noite ainda não existem (ADR 0004). Se a marca em falta chegar depois, a frase é gerada de novo uma vez |
@@ -257,6 +261,145 @@ A versão nova e a linha de `supplement_change` são escritas na mesma transaç�
 - Multi-utilizador (row-level security, separação por conta).
 - Encriptação ao nível da coluna e chaves geridas pelo cliente.
 - Ficheiros muito grandes (imagiologia): o desenho aguenta, mas os limites de upload dependem dos ADR 0006 e 0007.
+
+## Verificação de operação no Railway (17/12/2026)
+
+Pesquisa feita por um agente (modelo Fable) a 17/12/2026, para confirmar ou refutar seis afirmações de que a operação depende. Fontes: a documentação oficial do Railway (lida em Markdown, página a página), a ajuda da CLI instalada (`railway 5.27.2`, só comandos de ajuda), o fórum de suporte do Railway e o repositório oficial de pacotes do PostgreSQL. Nada foi alterado na conta nem no projeto. As decisões novas ficam como **Proposta**, para o João.
+
+### Veredictos
+
+| # | Afirmação | Veredicto | Fonte principal |
+|---|---|---|---|
+| 1a | `railway ssh keys add` existe e `railway ssh` entra num serviço | **Confirmado** | [`railway ssh`](https://docs.railway.com/cli/ssh) e `railway ssh keys add --help` |
+| 1b | A interface do Railway tem um terminal no serviço | **Refutado** | A documentação só descreve "Copy SSH Command" (clique direito no serviço), que copia o comando para a CLI ([referência da CLI](https://docs.railway.com/reference/cli-api)) |
+| 1c | `railway run` corre localmente e não chega à rede privada | **Confirmado** | [`railway run`](https://docs.railway.com/cli/run): "Execute a command locally" |
+| 2a | Backups nativos e PITR só no plano Pro | **Confirmado**, agora na documentação | [Ferramentas de base de dados](https://docs.railway.com/ai/agent-database-tools): "Manual backups and backup schedules require the Pro plan." |
+| 2b | Retenção 6, 27 e 89 | **Confirmado, com correção**: são **dias** de retenção, não número de cópias | [Backups](https://docs.railway.com/volumes/backups) |
+| 2c | Os backups nativos ficam na região do serviço | **Confirmado só pelo fórum** (funcionário) | [Fórum, 08/10/2026](https://station.railway.com/questions/data-residency-storage-region-for-volu-f90b5ca6) |
+| 3a | Os logs ficam em US West | **Confirmado só pelo fórum** (dois funcionários); a documentação não indica a região | [Fórum, 08/10/2026](https://station.railway.com/questions/log-retention-and-data-processing-agreem-223bf7c1) |
+| 3b | Retenção dos logs por plano | **Confirmado, com correção**: 7 dias (Hobby) e 30 dias (Pro) são a janela de consulta; os logs ficam guardados **90 dias** em todos os planos | [Logs](https://docs.railway.com/observability/logs) e o mesmo tópico do fórum |
+| 4a | Há buckets na UE (`ams`) e o bucket de backups pode lá ficar | **Confirmado** | [`railway bucket`](https://docs.railway.com/cli/bucket) e `railway bucket create --help` |
+| 4b | Os dados de um bucket `ams` nunca saem da UE | **Inconclusivo** | O Railway não dá compromisso contratual e não respondeu à pergunta sobre os metadados da Tigris ([fórum, 26/09/2026](https://station.railway.com/questions/storage-buckets-eu-west-and-tigris-as-67a8d930)) |
+| 5 | As versões antigas saem de `apt.postgresql.org` | **Confirmado em parte**: o repositório guarda até 3 versões de cada pacote; as mais antigas ficam em `apt-archive.postgresql.org` | [Anúncio de 23/04/2026](https://www.postgresql.org/message-id/aeox-jKeYwkfHF05%40msg.df7cb.de) |
+| 6a | O `railway.json` na raiz é lido sem caminho configurado | **Confirmado** | [Infrastructure as Code](https://docs.railway.com/infrastructure-as-code), secção "No Config File path set" |
+| 6b | Há uma variável `RAILWAY_CONFIG_FILE` | **Refutado**: não existe na documentação. O caminho é uma definição do serviço (campo `railwayConfigFile`); a única variável parecida é `RAILWAY_DOCKERFILE_PATH` | [Config as Code](https://docs.railway.com/config-as-code), [Dockerfiles](https://docs.railway.com/builds/dockerfiles) |
+| 6c | O Config as Code (`railway.json`) é a forma certa de configurar os serviços | **Refutado**: está descontinuado e deixa de ser lido a **01/01/2027** | [Config as Code](https://docs.railway.com/config-as-code) |
+
+### Factos, por ponto
+
+**1. Comandos interativos dentro da rede privada**
+
+- `railway ssh` usa o cliente `ssh` do sistema contra `ssh.railway.com` e **exige uma chave SSH registada**: "You must have an SSH key registered with Railway before you can connect." A CLI propõe o registo na primeira vez que se corre `railway ssh`. Regista-se com `railway ssh keys add` (escolhe uma chave de `~/.ssh`) ou `railway ssh keys github` (importa as do GitHub). A gestão de chaves não funciona com tokens de projeto (`RAILWAY_TOKEN`): pede `railway login`.
+- Um comando só: `railway ssh --service api --environment production -- <comando>`. Com terminal dos dois lados há PTY, por isso o `oauth:connect:built` (que pede que se cole um endereço) funciona em modo interativo.
+- A interface não tem terminal. Tem "Copy SSH Command", que precisa da CLI e da chave na mesma.
+- **Alternativas oficiais para chegar à base de dados sem proxy TCP público:**
+  - `railway connect <serviço Postgres>` abre um `psql` local por um túnel SSH ("auto-enabled when the service has no public proxy URL");
+  - `railway connect <serviço Postgres> --tunnel-only` só abre o túnel e mostra os dados de ligação, para outra ferramenta local;
+  - `ssh -N -L <porta>:<anfitrião privado>:<porta> <domínio do serviço>@ssh.railway.com` reencaminha uma porta para dentro da rede privada do projeto (destinos públicos são recusados).
+- `railway run` e `railway shell` só injetam as variáveis num processo local. Um proxy TCP público (`railway tcp-proxy`) também resolvia, mas expõe a base à Internet e contraria a decisão deste ADR.
+- **O que a documentação não diz:** se se consegue entrar por SSH num serviço de cron entre duas execuções. A ajuda da CLI diz que se liga à "first active instance"; um serviço de cron não tem instância ativa entre execuções. É de esperar que não dê. A confirmar no ensaio.
+- **Lacuna que isto revela.** Os comandos `ops:backup:built` e `ops:restore:built` precisam do `pg_dump` e do `pg_restore` 18, que só existem na imagem do `jobs`. A `api` (sempre ligada, é onde se entra por SSH) é construída com Railpack e não os tem. Hoje não há um contentor em execução onde os dois comandos corram. Ver a Proposta 2.
+
+**2. Cópias de segurança nativas**
+
+- Plano: "Turning on point-in-time recovery requires the Pro plan." e "Manual backups and backup schedules require the Pro plan." Isto estava só no fórum; agora está na documentação.
+- Agendas e retenção: "Daily: backed up every 24 hours, kept for 6 days", "Weekly: backed up every 7 days, kept for 27 days", "Monthly: backed up every 30 days, kept for 89 days". São prazos em dias. Na prática há cerca de 6 cópias diárias, 3 ou 4 semanais e 2 ou 3 mensais. Um dado apagado da base pode continuar numa cópia nativa até **89 dias**.
+- **Novo:** as três agendas só vêm ligadas por omissão numa base de dados criada a partir do template oficial **num workspace que já está em Pro ou Enterprise**. "A workspace that moves to Pro keeps its existing databases as they are; turn their schedules on from the Backups tab." Uma base criada em Hobby fica sem agenda depois da passagem a Pro.
+- O PITR não vem ligado: liga-se no separador Backups ("Enable PITR"). Cria um bucket `Postgres-PITR` e arquiva o WAL com pgBackRest; guarda os 4 últimos backups completos (cerca de 4 semanas). Exige a imagem com etiqueta de versão principal (`postgres-ssl:18`, sem versão menor).
+- Onde ficam: "Scheduled and on-demand volume backups are stored in the service's deploy region" e o bucket do PITR "is also in the deploy region" (funcionário do Railway no fórum, 08/10/2026). A documentação diz, de forma mais geral: "A service and its volumes run in the region you select when you create it. All application data stays within that region; Railway's own processing primarily happens in the United States."
+- Limites que se mantêm: "Wiping a volume deletes all backups." e "Backups can only be restored into the same project + environment." Um backup manual não pode passar 50% do tamanho do volume.
+- A encriptação em repouso passou a estar na documentação (antes só no fórum): "All data stored on Railway is encrypted at rest with AES-256 in every region", incluindo volumes, backups de volumes, arquivos de PITR, buckets e variáveis; "Railway manages the encryption keys."
+
+**3. Logs**
+
+- Região: "All of those logs are stored in US West, including for services deployed in EU West (Amsterdam, Netherlands)." (funcionário do Railway, 08/10/2026; outro funcionário diz o mesmo no tópico sobre residência). A documentação oficial não indica a região dos logs.
+- Retenção: a documentação dá 3 dias (Free), 7 (Trial e Hobby), 30 (Pro) e até 90 (Enterprise). Um funcionário esclareceu que isso é a janela de consulta: "Runtime, HTTP, deploy and build logs are all stored for 90 days and then deleted automatically, on every plan. Logs cannot be deleted earlier, individually or on request." A documentação é coerente com isto: "Upgrading plans will immediately restore logs that were previously outside of the retention period."
+- Os logs HTTP guardam o IP de origem de cada pedido, sem opção para o desligar (mesmo tópico).
+- Limite de 500 linhas por segundo por réplica; o excesso é descartado.
+
+**4. Buckets**
+
+- Regiões: `sjc` (US West), `iad` (US East), `ams` (EU West, Amesterdão) e `sin` (Singapura). "You aren't able to change your region after you create your bucket." Cada ambiente tem a sua instância do bucket, com credenciais próprias.
+- Correm em servidores da Tigris, são privados e "encrypted at rest". Sem versões, sem bloqueio de objetos e sem cópias automáticas. Um bucket apagado pode ser reposto durante 52 horas.
+- "Buckets are currently only accessible via public networking": o envio do backup sai pela rede pública (HTTPS) e conta como tráfego de saída do serviço.
+- **Novo desde a pesquisa de 14/12:** há regras de ciclo de vida (apagar ficheiros com mais de N dias, até 10 regras) e um segundo par de credenciais **só de leitura**.
+- O bucket de backups pode ficar em `ams`. O que falta: o Railway diz "We don't offer a contractual EU-only processing commitment on any plan" e não respondeu se os metadados da Tigris são replicados para fora da UE. A lista de subprocessadores (`trust.railway.com/item/subprocessors`) não pôde ser lida por inteiro de forma automática; no que foi lido a Tigris não aparece. A confirmar à mão.
+- Limites por plano, sem mudanças: 1 TB no Hobby, sem limite no Pro ([faturação dos buckets](https://docs.railway.com/storage-buckets/billing)).
+
+**5. `postgresql-client-18=18.7-1.pgdg12+5` no Dockerfile**
+
+- "The apt.postgresql.org repository is now keeping up to 3 versions of each package so users have more time to decide when they want to upgrade. Packages are still copied to apt-archive.postgresql.org before even being removed from the main archive, so versions can be fetched from either." (Christoph Berg, 23/04/2026). A FAQ do wiki ainda diz "only the most recent version": está desatualizada.
+- Estado a 17/12/2026 em `bookworm-pgdg`: `18.7-1.pgdg12+5` (a nossa, a mais recente), `18.7-1.pgdg12+2` e `18.6-1.pgdg12+2`. A versão fixada sai do repositório principal ao terceiro pacote novo, e um pacote novo tanto é uma versão menor (uma por trimestre) como uma reconstrução (`+2` para `+5` na mesma 18.7). O risco é real e pode chegar em poucos meses.
+- `apt-archive.postgresql.org` existe, é oficial, e a distribuição `bookworm-pgdg-archive` tem todas as versões desde a 18 beta 1 (incluindo a nossa). Está assinada com a mesma chave do repositório principal (verificado com `gpg`).
+- Ver a Proposta 3.
+
+**6. Cron do `jobs` e configuração em ficheiro**
+
+- A documentação confirma o que o staging mostrou: sem caminho nas definições, "a `railway.toml` or `railway.json` [...] at the service root or the repository root, the builder still reads it." O caminho próprio é uma definição do serviço, com caminho absoluto no repositório (por exemplo `/backend/railway.toml`). Não há variável de ambiente para isso.
+- O que o ficheiro define vale **só para esse deploy** e não fica guardado no serviço: "The resulting build and deploy config will be used only for the current deployment. The settings in the dashboard will not be updated with the settings defined in code."
+- **O Config as Code está descontinuado.** "Existing `railway.json` / `railway.toml` files continue to work for services that already use them until **2027-01-01** (hard cutoff). New services cannot opt into Config as Code." A data era 01/12/2026 e foi adiada; o aviso da CLI ainda pode mostrar a antiga. Segundo o fórum (resposta automática do Railway, sem funcionário identificado), a porta fechou para serviços novos a 28/08/2026, o que explica o campo do caminho não ter funcionado no staging, criado em dezembro.
+- Depois do corte: "deploys don't fail. We just stop reading the file, so only the saved service settings apply." (fórum, resposta automática). Para o `jobs` isto quer dizer: sem `cronSchedule`, sem `builder: DOCKERFILE` e sem `restartPolicyType: NEVER`, a menos que estejam guardados no serviço. **Um `jobs` sem cron corre uma vez no deploy e não volta a correr, sem erro nenhum**: nem backup, nem sincronização, nem frase do dia.
+- O substituto é o Infrastructure as Code: um ficheiro `.railway/railway.ts` por projeto, aplicado pela CLI (`railway config plan` e `railway config apply`); "Railway doesn't read `.railway/` during deploys." Aceita `build: { builder: "DOCKERFILE", dockerfilePath }`, `healthcheck` e `preDeploy`; o `deploy: { cronSchedule }` só aparece documentado no exemplo das funções, por isso convém partir do que o `railway config pull` escrever. Um `apply` de projeto inteiro apaga os recursos que o ficheiro não declara, e as variáveis têm de vir como `preserve()` (é o que o `railway config pull` escreve).
+- A CLI local (5.27.2) não tem `railway config migrate`, `railway cron` nem `railway postgres`. Precisa de ser atualizada antes de qualquer migração (`railway upgrade`, pelo João).
+
+### Impacto
+
+1. **Prazo: 01/01/2027.** O `railway/api.json` e o `railway/jobs.json` deixam de ser lidos. O cron, o builder, o caminho do Dockerfile, a política de reinício, o healthcheck e o Serverless desligado têm de ficar guardados nas definições de cada serviço, no staging e em produção.
+2. O passo "terminal do serviço na interface" da lista de verificação não existe. O caminho é `railway ssh`, com chave registada pelo João.
+3. Os comandos `ops:backup:built` e `ops:restore:built` não têm onde correr (Proposta 2). O ensaio de restauro, que bloqueia o setup, depende disto.
+4. Os textos legais têm de dizer 90 dias para os logs, e "dias de retenção" para os backups nativos.
+5. O build do `jobs` vai falhar quando a versão fixada sair do repositório principal (Proposta 3).
+6. Se a base de produção for criada antes da passagem a Pro, as agendas de backup nativo ficam desligadas até alguém as ligar.
+
+`docs/producao.md` e `docs/staging.md` foram corrigidos com estes factos.
+
+### Propostas (por decidir pelo João)
+
+**Proposta 1. Guardar a configuração nos serviços, já; decidir o Infrastructure as Code depois.**
+Até 31/12/2026, o João grava nas definições do `jobs` e da `api` (staging) o que hoje vem dos ficheiros, pela interface (tabela em `docs/producao.md`, secção 1). Em produção os serviços nascem assim. Os dois ficheiros `railway/*.json` ficam no repositório só como referência até serem apagados. Passar para `.railway/railway.ts` é uma segunda decisão: dá a configuração versionada, mas um `apply` mal revisto pode apagar serviços, volumes e variáveis. Com dois serviços e um operador, a interface chega. **Recomendação: aceitar a primeira parte e adiar o Infrastructure as Code.**
+
+**Proposta 2. Onde correm `ops:backup:built` e `ops:restore:built`.**
+
+| Opção | Como | Prós | Contras |
+|---|---|---|---|
+| A. A `api` passa a usar a mesma imagem do `jobs` | Um Dockerfile para os dois serviços, com comando de arranque diferente | Tudo se faz com `railway ssh --service api`, dentro da rede privada e sem dados na máquina do João. Acaba o caso especial do Railpack (`RAILPACK_*`) | Muda o build da `api`; pede um deploy de ensaio no staging |
+| B. Serviço temporário `ops` | Serviço com a imagem do `jobs` e um comando que não termina, criado para o ensaio ou para um restauro e apagado no fim | Sem alterar código | Criar o serviço e as variáveis de cada vez; mais um sítio com as chaves de backup |
+| C. Túnel para a máquina do João | `railway connect <Postgres> --tunnel-only` e a imagem do `jobs` a correr localmente | Sem alterar nada no Railway | O dump passa em claro pela máquina do João, o que contraria "dados reais só em produção" |
+
+**Recomendação: A.** Enquanto não for decidido, o ensaio de restauro faz-se com a opção B, no staging.
+
+**Proposta 3. Dockerfile do `jobs`: juntar o arquivo do PGDG como segunda fonte.** A versão continua fixa e o build deixa de depender de ela estar no repositório principal:
+
+```dockerfile
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
+ && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+ && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt-archive.postgresql.org/pub/repos/apt bookworm-pgdg-archive main" \
+      > /etc/apt/sources.list.d/pgdg-archive.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends postgresql-client-18=18.7-1.pgdg12+5 \
+ && pg_dump --version | grep -q ' 18\.' \
+ && rm -rf /var/lib/apt/lists/*
+```
+
+Testado a 17/12/2026 numa imagem descartável, fora do repositório: constrói, `apt-cache madison postgresql-client-18` mostra as versões 18.0 a 18.7 vindas do arquivo, e `pg_dump --version` diz 18.7. Custo: mais cerca de 6 MB de índice a descarregar em cada build; o tamanho da imagem não muda. A alternativa é não fixar a versão menor (`postgresql-client-18`) e manter só a verificação: nunca parte, mas o build deixa de ser reprodutível. **Recomendação: o arquivo.** A alteração **não foi aplicada**.
+
+**Proposta 4. Criar a base de dados de produção só depois de o workspace estar em Pro**, para as agendas nativas nascerem ligadas, e ligar o PITR à mão. Nos dois casos, confirmar no separador Backups (já está na lista de verificação).
+
+**Proposta 5. Usar as credenciais só de leitura do bucket de backups em quem corre o restauro**, para um restauro nunca poder apagar nem reescrever cópias. Exige ver se o `ops:restore` aceita outro par de chaves; fica para depois do ensaio.
+
+### Fontes desta verificação
+
+Todas consultadas a 17/12/2026.
+
+- Railway, documentação: [`railway ssh`](https://docs.railway.com/cli/ssh), [`railway connect`](https://docs.railway.com/cli/connect), [`railway run`](https://docs.railway.com/cli/run), [`railway cron`](https://docs.railway.com/cli/cron), [`railway postgres`](https://docs.railway.com/cli/postgres), [`railway bucket`](https://docs.railway.com/cli/bucket), [`railway config`](https://docs.railway.com/cli/config), [referência da CLI](https://docs.railway.com/reference/cli-api), [Backups](https://docs.railway.com/volumes/backups), [Point-in-time recovery](https://docs.railway.com/volumes/point-in-time-recovery), [ferramentas de base de dados](https://docs.railway.com/ai/agent-database-tools), [Logs](https://docs.railway.com/observability/logs), [Segurança](https://docs.railway.com/enterprise/security) (encriptação, residência, retenção), [Storage Buckets](https://docs.railway.com/storage-buckets), [Regiões](https://docs.railway.com/deployments/regions), [Planos](https://docs.railway.com/pricing/plans), [Cron jobs](https://docs.railway.com/cron-jobs), [Config as Code](https://docs.railway.com/config-as-code) e a sua [referência](https://docs.railway.com/config-as-code/reference), [Infrastructure as Code](https://docs.railway.com/infrastructure-as-code) e a sua [referência](https://docs.railway.com/infrastructure-as-code/reference), [Dockerfiles](https://docs.railway.com/builds/dockerfiles).
+- Railway, [DPA](https://railway.com/legal/dpa): secção 9 (tratamento principal nos EUA; cláusulas contratuais-tipo, módulos 1 a 3; Data Privacy Framework só "to the extent the recipient [...] is certified accordingly"), secção 14 (só vincula depois de assinado por DocuSign), Exhibit A (categorias especiais: "None").
+- Railway, CLI local 5.27.2: `railway --help`, `railway ssh --help`, `railway ssh keys add --help`, `railway run --help`, `railway connect --help`, `railway tcp-proxy --help`, `railway bucket create --help`, `railway up --help`, `railway config --help`.
+- Railway, fórum de suporte, funcionários identificados: [retenção e região dos logs, DPA, IP nos logs HTTP, 08/10/2026](https://station.railway.com/questions/log-retention-and-data-processing-agreem-223bf7c1); [região de volumes, backups, PITR e logs, 08/10/2026](https://station.railway.com/questions/data-residency-storage-region-for-volu-f90b5ca6).
+- Railway, fórum de suporte, respostas automáticas ou de moderador (valem menos): [buckets em EU West e Tigris, 26/09/2026](https://station.railway.com/questions/storage-buckets-eu-west-and-tigris-as-67a8d930); [logs de serviços na UE, 11/11/2026](https://station.railway.com/questions/data-residency-of-logs-for-services-in-e-3ae78aee); [corte do Config as Code adiado para 01/01/2027](https://station.railway.com/questions/config-as-code-cutoff-for-existing-servi-9e58bb3a); [o que acontece depois do corte](https://station.railway.com/questions/written-confirmation-config-as-code-r-7a441e1b); [serviços novos desde 28/08/2026](https://station.railway.com/questions/railway-toml-has-no-effect-what-replac-b623aa81); [ficheiro na raiz do que o `railway up` envia](https://station.railway.com/questions/config-as-code-deprecation-what-exactly-279ca967).
+- PostgreSQL: [anúncio "apt.postgresql.org keeps 3 package versions now", 23/04/2026](https://www.postgresql.org/message-id/aeox-jKeYwkfHF05%40msg.df7cb.de); [wiki Apt](https://wiki.postgresql.org/wiki/Apt) e [FAQ](https://wiki.postgresql.org/wiki/Apt/FAQ); [apt-archive.postgresql.org](https://apt-archive.postgresql.org/); índices `Packages` de `bookworm-pgdg` e de `bookworm-pgdg-archive`, lidos diretamente.
+
+Limites desta verificação: nada foi testado no Railway (só ajuda da CLI e documentação). A lista de subprocessadores recusou a leitura automática. As respostas automáticas do fórum já se contradisseram noutras ocasiões; onde a única fonte é uma delas, está dito.
 
 ## Perguntas para o Salvador
 
