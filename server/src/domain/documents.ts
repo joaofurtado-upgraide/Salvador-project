@@ -561,6 +561,30 @@ export function recordReading(
             fields: [],
           };
         }
+        // Uma página do lote chegou enquanto o LLM lia: o resultado está incompleto. Fecha o lease,
+        // devolve a tentativa (nunca abaixo de 1, a tabela exige attempts > 0) e o documento fica
+        // como estava, para ser relido com todas as páginas.
+        const pags = await tx.query<{ n: number }>(
+          "select count(*)::int as n from arquivo.document where id = $1 or batch_primary_id = $1",
+          [i.document_id],
+        );
+        if ((pags.rows[0]?.n ?? 0) > i.page_count) {
+          await tx.query(
+            `update sistema.document_read
+                set finished_at = $2, attempts = greatest(attempts - 1, 1)
+              where document_id = $1`,
+            [i.document_id, agora(ctx)],
+          );
+          return {
+            result: {
+              extraction_id: null as string | null,
+              flagged: 0,
+              discarded: true as boolean,
+            },
+            entityId: i.document_id,
+            fields: [],
+          };
+        }
         const v = i.verified;
         const raw = {
           doc_type: v.doc_type,
@@ -650,6 +674,11 @@ export function recordReadError(db: Db, ctx: Ctx, input: unknown): Promise<void>
       schema: recordReadErrorInput,
       entityIdOf: (i) => i.document_id,
       async run(tx, i) {
+        // Bloqueia o estado primeiro, pela mesma ordem do recordReading, do claimReads e da
+        // ingestão de páginas (estado, depois document_read): assim não há deadlock entre eles.
+        await tx.query("select 1 from factos.document_status where document_id = $1 for update", [
+          i.document_id,
+        ]);
         // Só quem ainda tem o lease fecha a tentativa (senão já foi reclamada por outro).
         const lease = await tx.query(
           `update sistema.document_read set finished_at = $3, last_error_code = $4

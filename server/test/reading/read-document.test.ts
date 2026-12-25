@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   confirmDocument,
@@ -6,7 +7,12 @@ import {
   rejectDocument,
 } from "../../src/domain/documents.js";
 import { ingestOriginal } from "../../src/domain/originals.js";
-import { claimReads, tryLease, type ReadClaim } from "../../src/domain/reading/claim.js";
+import {
+  abandonStuckReads,
+  claimReads,
+  tryLease,
+  type ReadClaim,
+} from "../../src/domain/reading/claim.js";
 import {
   readDocument,
   readPending,
@@ -554,5 +560,122 @@ describe("claimReads / readPending", () => {
     expect(
       (await claimReads(h.db, depois, { document_id: p1.document_id })).map((x) => x.document_id),
     ).toEqual([p1.document_id]);
+  });
+
+  // Correção C2 (docs/specs/revisao-codigo-correcoes.md). Nível: integração.
+  describe("página de um lote que chega durante a leitura", () => {
+    const t0 = new Date("2026-12-15T08:00:00.000Z");
+    // JPEG verdadeiro (a leitura converte as imagens); a cor muda o hash de cada página.
+    const pagina = async (lote: string, n: number, at: Date) =>
+      ingestOriginal(
+        h.db,
+        store,
+        { channel: "rest", now: at },
+        {
+          bytes: new Uint8Array(
+            await sharp({
+              create: { width: 8, height: 8, channels: 3, background: { r: n * 30, g: 7, b: 9 } },
+            })
+              .jpeg()
+              .toBuffer(),
+          ),
+          mimeType: "image/jpeg",
+          origin: "atalho",
+          batchId: lote,
+        },
+      );
+
+    it("a leitura que não viu todas as páginas é descartada e o lote volta a ser lido com todas", async () => {
+      const lote = crypto.randomUUID();
+      const p1 = await pagina(lote, 1, t0);
+      const em3 = { channel: "job", now: new Date(t0.getTime() + 3 * 60_000) } as const;
+      const claim = await claimar(p1.document_id, em3);
+      // A página 2 sobe enquanto o LLM lê a página 1.
+      const base = new FakeLlmClient(extracao(), extracao());
+      const pedidos: number[] = [];
+      const llm = {
+        extract: async (req: Parameters<FakeLlmClient["extract"]>[0]) => {
+          pedidos.push(req.parts.length);
+          if (pedidos.length === 1) await pagina(lote, 2, new Date(t0.getTime() + 4 * 60_000));
+          return base.extract(req);
+        },
+      } as unknown as FakeLlmClient;
+      const deps = leitor(llm, { now: () => em3.now });
+      expect(await readDocument(deps, claim)).toBe("discarded");
+      expect((await estado(p1.document_id)).status).toBe("unread");
+
+      // Depois da janela de sossego volta a ser reclamado e lido com as duas páginas.
+      const em7 = { channel: "job", now: new Date(t0.getTime() + 7 * 60_000) } as const;
+      const outra = await claimar(p1.document_id, em7);
+      expect(await readDocument(leitor(llm, { now: () => em7.now }), outra)).toBe("pending");
+      expect(await estado(p1.document_id)).toMatchObject({ status: "pending", page_count: 2 });
+      expect(pedidos[1]).toBeGreaterThan(pedidos[0] as number);
+    });
+
+    it("na 3.ª tentativa, a página tardia devolve a tentativa: o lote não fica preso", async () => {
+      const lote = crypto.randomUUID();
+      const p1 = await pagina(lote, 5, t0);
+      const falha = new FakeLlmClient(new LlmError("llm_api_error"));
+      for (const min of [3, 23]) {
+        const em = new Date(t0.getTime() + min * 60_000);
+        await readPending(leitor(falha, { now: () => em }), { documentId: p1.document_id });
+      }
+      const em43 = { channel: "job", now: new Date(t0.getTime() + 43 * 60_000) } as const;
+      const terceira = await claimar(p1.document_id, em43);
+      const base = new FakeLlmClient(extracao());
+      const llm = {
+        extract: async (req: Parameters<FakeLlmClient["extract"]>[0]) => {
+          await pagina(lote, 6, new Date(t0.getTime() + 44 * 60_000));
+          return base.extract(req);
+        },
+      } as unknown as FakeLlmClient;
+      expect(await readDocument(leitor(llm, { now: () => em43.now }), terceira)).toBe("discarded");
+      const em50 = { channel: "job", now: new Date(t0.getTime() + 50 * 60_000) } as const;
+      expect(
+        (await claimReads(h.db, em50, { document_id: p1.document_id })).map((x) => x.document_id),
+      ).toEqual([p1.document_id]);
+    });
+
+    it("uma leitura abandonada (leases expirados, sem fim) volta a ser lida quando chega uma página", async () => {
+      const lote = crypto.randomUUID();
+      const p1 = await pagina(lote, 7, t0);
+      // Três leases que expiram sem recordReading nem recordReadError (processo morto a meio).
+      for (const min of [3, 20, 37]) {
+        await claimar(p1.document_id, {
+          channel: "job",
+          now: new Date(t0.getTime() + min * 60_000),
+        });
+      }
+      const em54 = { channel: "job", now: new Date(t0.getTime() + 54 * 60_000) } as const;
+      expect(await abandonStuckReads(h.db, em54)).toBeGreaterThanOrEqual(1);
+      expect(await estado(p1.document_id)).toMatchObject({
+        status: "read_error",
+        read_error_code: "read_abandoned",
+      });
+
+      await pagina(lote, 8, new Date(t0.getTime() + 55 * 60_000));
+      const em58 = { channel: "job", now: new Date(t0.getTime() + 58 * 60_000) } as const;
+      expect(
+        (await claimReads(h.db, em58, { document_id: p1.document_id })).map((x) => x.document_id),
+      ).toEqual([p1.document_id]);
+    });
+
+    it("um principal em read_error sem tentativas volta a ser lido quando chega uma página", async () => {
+      const lote = crypto.randomUUID();
+      const p1 = await pagina(lote, 3, t0);
+      const falha = new FakeLlmClient(new LlmError("llm_api_error"));
+      for (let n = 1; n <= 3; n++) {
+        const em = new Date(t0.getTime() + n * 20 * 60_000);
+        await readPending(leitor(falha, { now: () => em }), { documentId: p1.document_id });
+      }
+      const depois = { channel: "job", now: new Date(t0.getTime() + 90 * 60_000) } as const;
+      expect(await claimReads(h.db, depois, { document_id: p1.document_id })).toEqual([]);
+
+      await pagina(lote, 4, new Date(t0.getTime() + 91 * 60_000));
+      const em94 = { channel: "job", now: new Date(t0.getTime() + 94 * 60_000) } as const;
+      expect(
+        (await claimReads(h.db, em94, { document_id: p1.document_id })).map((x) => x.document_id),
+      ).toEqual([p1.document_id]);
+    });
   });
 });
