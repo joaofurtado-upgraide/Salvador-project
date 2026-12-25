@@ -9,6 +9,7 @@
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsx watch --env-file-if-exists=../.env src/api.ts",
     "key:new": "tsx src/mcp/key-new.ts",
+    "shortcuts:build": "tsx src/shortcuts/build.ts",
     "oauth:connect": "tsx --env-file-if-exists=../.env src/oauth/connect.ts",
     "sync:backfill": "tsx --env-file-if-exists=../.env src/sync/backfill.ts",
     "ops:backup": "tsx --env-file-if-exists=../.env src/ops/backup.ts",

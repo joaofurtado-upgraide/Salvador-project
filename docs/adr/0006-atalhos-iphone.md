@@ -257,6 +257,15 @@ As automações usam `source=auto`; a voz e o toque usam `source=manual`. Para d
 > - **Atraso do lembrete:** conta-se desde o início da hora do aviso (`issued_hour`), não desde a hora da resposta; `next_reminder_at` é a hora cheia anunciada na mensagem ("às 15h"), ou `null` se o atraso passar a meia-noite.
 > - **Dois Atalhos:** "Suplementos" (automação de hora a hora) e "Suplementos agora" (manual, para a Siri).
 
+> **Atualização 2026-12-22 (decisão do João):** os Atalhos deixam de ser montados à mão e passam a ser gerados por comando, porque a montagem bloco a bloco se mostrou demorada e confusa.
+>
+> - **Como:** `shortcuts:build` (`server/src/shortcuts/`) gera os quatro Atalhos por ambiente, sem token; um Mac assina-os com `shortcuts sign --mode anyone`; o iPhone pede o token (pergunta de importação). Passos em `shortcuts/instalar.md`.
+> - **Trade-off:** o formato dos ficheiros não está documentado pela Apple e assinar exige um Mac com iCloud. Em troca, os Atalhos ficam versionados e a instalação é igual em todos os iPhones.
+> - **"Guardar no Health Hub":** envia um ficheiro por pedido, com o mesmo `batch_id`, porque não há prova de que um campo de formulário leve vários ficheiros.
+> - **Lembretes:** os 17 gatilhos vão no ficheiro só com `--reminders` (iOS 27.2, assinado em macOS 27; formato observado por terceiros).
+> - **Por validar:** nenhum ficheiro foi ainda assinado nem aberto num iPhone.
+> - **Fontes:** [Cherri](https://github.com/electrikmilk/cherri) (formato e assinatura; [#214](https://github.com/electrikmilk/cherri/issues/214), gatilhos perdidos em Macs antigos), [EasyDrop](https://github.com/kk1355315/EasyDrop) (folha de partilha e ficheiros), [Apple, novidades do iOS 27](https://support.apple.com/en-us/149045) (automações dentro dos atalhos), [Apple, linha de comandos](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac).
+
 ## Consequências
 
 Fica mais fácil:

@@ -35,6 +35,7 @@ export default tseslint.config(
       "server/src/log.ts",
       "server/src/mcp/key-new.ts",
       "server/src/oauth/connect.ts",
+      "server/src/shortcuts/build.ts",
       "server/src/sync/backfill.ts",
       "server/src/db/cli.ts",
       "server/src/seed/cli.ts",
